@@ -7,13 +7,13 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <AssemblyName>BatteryWidget</AssemblyName>
+    <AssemblyName>PeripheralStatus</AssemblyName>
     <RootNamespace>BatteryWidget</RootNamespace>
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Product>Battery Widget</Product>
-    <AssemblyTitle>Battery Widget</AssemblyTitle>
-    <Description>Battery Widget</Description>
+    <Product>Peripheral Status</Product>
+    <AssemblyTitle>Peripheral Status</AssemblyTitle>
+    <Description>Peripheral Status: battery and connection of your devices</Description>
     <!-- The one place for the version: shown in the widget footer and the tray menu. -->
     <Version>1.0.0</Version>
   </PropertyGroup>

@@ -1,4 +1,4 @@
-# Battery Widget
+# Peripheral Status
 
 Version 1.0
 
@@ -9,8 +9,8 @@ Built for a Logitech G733 headset, a Keychron K6 keyboard and a Fantech gamepad,
 ## Installing
 
 1. Install the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64) if you don't have it.
-2. Download `BatteryWidget-vX.Y.zip` from the [latest release](https://github.com/fahmad26/peripheral-status-widget/releases/latest) and unzip it into a folder that will stay put, for example `%LOCALAPPDATA%\BatteryWidget`.
-3. Right-click `install.ps1` → **Run with PowerShell** (or run the command below in that folder). It turns on "Start with Windows", adds a "Battery Widget" Start Menu shortcut and starts the widget:
+2. Download `PeripheralStatus-vX.Y.zip` from the [latest release](https://github.com/fahmad26/peripheral-status-widget/releases/latest) and unzip it into a folder that will stay put, for example `%LOCALAPPDATA%\BatteryWidget`.
+3. Right-click `install.ps1` → **Run with PowerShell** (or run the command below in that folder). It turns on "Start with Windows", adds a "Peripheral Status" Start Menu shortcut and starts the widget:
 
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
@@ -23,8 +23,10 @@ Built for a Logitech G733 headset, a Keychron K6 keyboard and a Fantech gamepad,
 The widget checks GitHub for a newer release once a day (an anonymous request to the public GitHub API; nothing about you or your devices is sent). When there is one, a notice appears once and the tray menu shows **Update available: vX.Y**; click it to open the download page. Then:
 
 1. Right-click the tray icon → **Exit**.
-2. Download the new zip and copy `BatteryWidget.exe` over the old one. Keep your own `devices.json`; your settings, history and hidden devices are in other files and stay as they are.
-3. Start the widget again (Start Menu → Battery Widget).
+2. Download the new zip and copy `PeripheralStatus.exe` over the old one. Keep your own `devices.json`; your settings, history and hidden devices are in other files and stay as they are.
+3. Start the widget again (Start Menu → Peripheral Status).
+
+**Coming from v1.0?** It was called "Battery Widget" then. Put `PeripheralStatus.exe` in the same folder as the old `BatteryWidget.exe` and start it once: it moves "Start with Windows" and the Start menu shortcut over to the new name by itself, and keeps your settings, history and hidden devices. You can then delete `BatteryWidget.exe`.
 
 ## Building from source
 
@@ -41,8 +43,8 @@ The widget checks GitHub for a newer release once a day (an anonymous request to
 ## Releasing a new version (for the maintainer)
 
 1. Raise `<Version>` in `BatteryWidget/BatteryWidget.csproj` (and the "Version" line at the top of this file), commit and push.
-2. Run `.\release.ps1`. It builds `dist\BatteryWidget-vX.Y.zip` and refuses to if the exe contains a local path or user name.
-3. Tag and publish it: `git tag -a vX.Y -m "Battery Widget X.Y"`, `git push origin vX.Y`, then `gh release create vX.Y dist\BatteryWidget-vX.Y.zip --verify-tag --title "Battery Widget vX.Y"` (or on GitHub: Releases → **Draft a new release**, attach the zip, **Publish release**).
+2. Run `.\release.ps1`. It builds `dist\PeripheralStatus-vX.Y.zip` and refuses to if the exe contains a local path or user name.
+3. Tag and publish it: `git tag -a vX.Y -m "Peripheral Status X.Y"`, `git push origin vX.Y`, then `gh release create vX.Y dist\PeripheralStatus-vX.Y.zip --verify-tag --title "Peripheral Status vX.Y"` (or on GitHub: Releases → **Draft a new release**, attach the zip, **Publish release**).
 
 Widgets already installed pick it up within a day.
 
@@ -85,7 +87,7 @@ Edit `App\devices.json` and restart the widget. Types:
 
 ## Data kept on disk
 
-Next to the exe (or in `%APPDATA%\BatteryWidget` if that folder is not writable). Nothing is sent anywhere.
+Next to the exe (or in `%APPDATA%\PeripheralStatus` if that folder is not writable). Nothing is sent anywhere.
 
 - `settings.json`: widget position, always-on-top, hidden.
 - `history.csv`: every battery reading, kept for the last 30 days (devices without battery data are not logged).

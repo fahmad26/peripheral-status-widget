@@ -29,6 +29,9 @@ public partial class App : Application
 
     private const string ShowSignalName = "BatteryWidget.ShowWidget";
 
+    /// <summary>The app's name (it was called "Battery Widget" up to v1.0).</summary>
+    public const string AppName = "Peripheral Status";
+
     public static string BaseDir => AppContext.BaseDirectory;
 
     /// <summary>"v1.0" from the project's Version (patch number shown only when it isn't 0).</summary>
@@ -55,7 +58,10 @@ public partial class App : Application
         }
         catch
         {
-            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BatteryWidget");
+            // Keep using the folder from the "Battery Widget" days if it exists, so nothing is lost.
+            var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            var old = Path.Combine(appData, "BatteryWidget");
+            var dir = Directory.Exists(old) ? old : Path.Combine(appData, "PeripheralStatus");
             Directory.CreateDirectory(dir);
             return dir;
         }
@@ -80,6 +86,8 @@ public partial class App : Application
         DispatcherUnhandledException += (_, ex) => { LogError(ex.Exception); ex.Handled = true; };
         TaskScheduler.UnobservedTaskException += (_, ex) => { LogError(ex.Exception); ex.SetObserved(); };
 
+        // Mutex and event keep their "BatteryWidget" names on purpose: an old v1.0 copy and this
+        // one then still count as the same app, so they never run side by side.
         _singleInstance = new Mutex(true, "BatteryWidget.SingleInstance", out bool isNew);
         if (!isNew && !e.Args.Contains("--dump"))
         {
@@ -132,6 +140,8 @@ public partial class App : Application
         _window.HideRequested += HideWidget;
         _window.PositionChanged += SaveSettings;
 
+        // Moves "Start with Windows" and the Start menu shortcut over from the old name.
+        TrayIcon.MigrateFromOldName();
         _tray = new TrayIcon();
         _tray.ToggleRequested += ToggleWidget;
         _tray.RefreshRequested += async () => await RefreshAsync();
@@ -464,7 +474,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            MessageBox.Show("Could not read devices.json:\n" + ex.Message, "Battery Widget");
+            MessageBox.Show("Could not read devices.json:\n" + ex.Message, AppName);
             return new AppConfig();
         }
     }

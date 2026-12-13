@@ -22,7 +22,7 @@ public static class UpdateChecker
     private static HttpClient CreateClient()
     {
         var c = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-        c.DefaultRequestHeaders.UserAgent.ParseAdd("BatteryWidget");
+        c.DefaultRequestHeaders.UserAgent.ParseAdd("PeripheralStatus");
         c.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return c;
     }

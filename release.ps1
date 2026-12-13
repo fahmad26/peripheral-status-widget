@@ -1,5 +1,5 @@
-# Builds a release zip for GitHub Releases: dist\BatteryWidget-v<version>.zip
-# holding BatteryWidget.exe, devices.json, install.ps1 and README.md.
+# Builds a release zip for GitHub Releases: dist\PeripheralStatus-v<version>.zip
+# holding PeripheralStatus.exe, devices.json, install.ps1 and README.md.
 # Then: GitHub -> Releases -> "Draft a new release", tag v<version>, attach the zip, publish.
 # Installed widgets see it within a day ("Update available" in the tray menu).
 
@@ -9,7 +9,7 @@ $root = $PSScriptRoot
 $version = ($proj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1)
 $short = ($version -replace '\.0$', '')
 $out = Join-Path $root 'dist\build'
-$zip = Join-Path $root "dist\BatteryWidget-v$short.zip"
+$zip = Join-Path $root "dist\PeripheralStatus-v$short.zip"
 
 Remove-Item -Recurse -Force (Join-Path $root 'dist') -ErrorAction SilentlyContinue
 Push-Location (Join-Path $root 'BatteryWidget')
@@ -20,7 +20,7 @@ try {
 } finally { Pop-Location }
 
 # The exe is shared publicly: make sure no local path or user name ended up in it.
-$bytes = [IO.File]::ReadAllBytes((Join-Path $out 'BatteryWidget.exe'))
+$bytes = [IO.File]::ReadAllBytes((Join-Path $out 'PeripheralStatus.exe'))
 $text = [Text.Encoding]::ASCII.GetString($bytes) + [Text.Encoding]::Unicode.GetString($bytes)
 # (The public repository address is expected: the update check uses it.)
 $text = $text.Replace('github.com/fahmad26/peripheral-status-widget', '').Replace('repos/fahmad26/peripheral-status-widget', '')
@@ -30,6 +30,6 @@ foreach ($word in @($env:USERNAME, (Split-Path $root -Leaf), 'C:\Users\')) {
 
 $stage = Join-Path $root 'dist\stage'
 New-Item -ItemType Directory -Force $stage | Out-Null
-Copy-Item (Join-Path $out 'BatteryWidget.exe'), (Join-Path $out 'devices.json'), (Join-Path $root 'install.ps1'), (Join-Path $root 'README.md') $stage
+Copy-Item (Join-Path $out 'PeripheralStatus.exe'), (Join-Path $out 'devices.json'), (Join-Path $root 'install.ps1'), (Join-Path $root 'README.md') $stage
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
 Write-Host "Release v$short ready: $zip"

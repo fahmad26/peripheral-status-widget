@@ -17,7 +17,10 @@ namespace BatteryWidget.UI;
 public sealed class TrayIcon : IDisposable
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string RunName = "BatteryWidget";
+    private const string RunName = "PeripheralStatus";
+    private const string OldRunName = "BatteryWidget";       // up to v1.0
+    private const string ShortcutName = "Peripheral Status.lnk";
+    private const string OldShortcutName = "Battery Widget.lnk";
 
     private readonly NotifyIcon _icon;
     private readonly ContextMenuStrip _menu;
@@ -51,7 +54,7 @@ public sealed class TrayIcon : IDisposable
         _update.Text = $"Update available: {tag}";
         _update.Available = true;
         _updateUrl = url;
-        if (isNew && notify) ShowBalloon("Update available", $"Battery Widget {tag} is out. Right-click the tray icon to download it.", warning: false);
+        if (isNew && notify) ShowBalloon("Update available", $"{App.AppName} {tag} is out. Right-click the tray icon to download it.", warning: false);
     }
 
     private static void OpenUrl(string url)
@@ -102,7 +105,7 @@ public sealed class TrayIcon : IDisposable
         _update = Action("", () => { if (_updateUrl != null) OpenUrl(_updateUrl); });
         _update.Available = false;
         _menu.Items.Add(_update);
-        _menu.Items.Add(new ToolStripMenuItem("Battery Widget " + App.VersionText) { Enabled = false });
+        _menu.Items.Add(new ToolStripMenuItem(App.AppName + " " + App.VersionText) { Enabled = false });
         _menu.Items.Add(Action("Exit", () => ExitRequested?.Invoke()));
 
         _menu.Opening += (_, _) => BuildDynamicPart();
@@ -116,7 +119,7 @@ public sealed class TrayIcon : IDisposable
 
         _icon = new NotifyIcon
         {
-            Text = "Battery Widget",
+            Text = App.AppName,
             ContextMenuStrip = _menu,
             Visible = true,
         };
@@ -135,7 +138,7 @@ public sealed class TrayIcon : IDisposable
         // Full names; a device with no battery data is listed by name only (the tooltip holds 127 characters).
         var parts = statuses.Where(s => s.Connected && !IsDeviceHidden(s.Name))
             .Select(s => s.NoBattery ? s.Name : $"{s.Name} {Value(s)}{(s.Charging ? "⚡" : "")}").ToList();
-        var text = parts.Count == 0 ? "Battery Widget · no devices connected" : string.Join("\n", parts);
+        var text = parts.Count == 0 ? App.AppName + " · no devices connected" : string.Join("\n", parts);
         _icon.Text = text.Length > 127 ? text[..126] + "…" : text;
 
         if (_menu.Visible) BuildDynamicPart();
@@ -368,6 +371,45 @@ public sealed class TrayIcon : IDisposable
         _icon.Icon = stream != null
             ? new Icon(stream, SystemInformation.SmallIconSize)
             : Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
+    }
+
+    /// <summary>
+    /// The app was called "Battery Widget" (BatteryWidget.exe) up to v1.0. Moves its "Start with Windows"
+    /// entry and Start menu shortcut to the new name and this exe, so both keep working.
+    /// </summary>
+    public static void MigrateFromOldName()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(RunKey);
+            if (key.GetValue(OldRunName) != null)
+            {
+                key.DeleteValue(OldRunName, false);
+                key.SetValue(RunName, $"\"{Environment.ProcessPath}\"");
+            }
+        }
+        catch { }
+
+        try
+        {
+            var programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+            var oldLnk = System.IO.Path.Combine(programs, OldShortcutName);
+            if (!System.IO.File.Exists(oldLnk) || Environment.ProcessPath is not string exe) return;
+            var newLnk = System.IO.Path.Combine(programs, ShortcutName);
+            if (!System.IO.File.Exists(newLnk))
+            {
+                var shellType = Type.GetTypeFromProgID("WScript.Shell");
+                if (shellType == null) return;
+                dynamic shell = Activator.CreateInstance(shellType)!;
+                dynamic s = shell.CreateShortcut(newLnk);
+                s.TargetPath = exe;
+                s.WorkingDirectory = System.IO.Path.GetDirectoryName(exe);
+                s.Description = "Battery and connection of your devices";
+                s.Save();
+            }
+            if (System.IO.File.Exists(newLnk)) System.IO.File.Delete(oldLnk);
+        }
+        catch { }
     }
 
     private static bool IsAutostart()
