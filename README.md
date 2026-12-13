@@ -52,10 +52,10 @@ Widgets already installed pick it up within a day.
 
 - **—** button on the widget: hide it to the system tray. **⟳** refreshes now.
 - Left-click the tray icon: show / hide the widget.
-- Right-click the tray icon: a dark menu with Show/Hide widget, Refresh now, Reset widget position, the connected devices (click one to show or hide it), "Always on top", "Start with Windows", "Update available" (only when there is one), the version, and Exit.
+- Right-click the tray icon: a dark menu with Show/Hide widget, Refresh now, Reset widget position, **Devices ›** (a side menu with the connected devices: click one to show or hide it), "Always on top", "Start with Windows", "Update available" (only when there is one), the version, and Exit.
 - Only connected devices are shown; a device appears as soon as it connects and disappears when it disconnects.
 - Any other device you connect is added automatically: Bluetooth devices (with their battery % if Windows knows it) and keyboards, mice, game controllers, headsets and USB audio devices (such as a USB microphone) on a dongle or cable (connection only). Devices already in `devices.json` are never added twice.
-- To hide a device, right-click the tray icon and click its row (✓ = shown on the widget). A hidden device stays off the widget even when connected; click it again to show it.
+- To hide a device, right-click the tray icon, point at **Devices ›** and click its row (✓ = shown on the widget; the menu stays open so you can change several). A hidden device stays off the widget even when connected; click it again to show it.
 - Drag the widget to move it; the position is remembered (it grows upward from its bottom edge).
 - Opening the exe again while it runs brings the widget back.
 - Status refreshes every 60 seconds (`refreshSeconds` in `devices.json`), and right away when a device is plugged in, unplugged, or (dis)connects over Bluetooth.
@@ -100,7 +100,7 @@ Next to the exe (or in `%APPDATA%\PeripheralStatus` if that folder is not writab
 - `--dump`: read every device once, write `dump.txt`, and exit (works while the widget is running).
 - `--demo`: add a fake charging row.
 - `--states [g733|k6|fantech|other]`: show every possible state of each device as fake rows, to check the look.
-- `--menu-preview`: open the tray menu by itself, for screenshots.
+- `--menu-preview`: open the tray menu (and its Devices side menu) by itself, for screenshots.
 - `--fake-update v9.9`: show the "Update available" row without asking GitHub, to check its look.
 
 See `AGENTS.md` for the technical details and findings behind each device.

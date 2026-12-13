@@ -29,6 +29,9 @@ public sealed class TrayIcon : IDisposable
     private readonly ToolStripMenuItem _autostart;
     private readonly ToolStripSeparator _infoStart;
     private readonly List<ToolStripItem> _infoItems = new();
+    /// <summary>"Devices >": the show / hide rows, in a side menu so a long list doesn't stretch the main one.</summary>
+    private readonly ToolStripMenuItem _devices;
+    private readonly ToolStripDropDownMenu _devicesMenu;
 
     private IReadOnlyCollection<DeviceStatus> _last = Array.Empty<DeviceStatus>();
     private DateTime? _updatedAt;
@@ -66,18 +69,25 @@ public sealed class TrayIcon : IDisposable
     /// <summary>Lets the menu say "Show widget" or "Hide widget".</summary>
     public Func<bool>? IsWidgetVisible { get; set; }
 
+    private static void Style(ToolStripDropDownMenu m)
+    {
+        m.ShowImageMargin = false;
+        m.ShowCheckMargin = false;
+        m.DropShadowEnabled = false; // the square GDI shadow looks wrong around rounded corners
+        m.Renderer = new DarkMenuRenderer();
+        m.Font = new Font("Segoe UI", 10f);
+        m.BackColor = DarkMenuRenderer.Back;
+        m.ForeColor = DarkMenuRenderer.Text;
+        m.HandleCreated += (_, _) => StyleWindow(m.Handle);
+    }
+
     public TrayIcon()
     {
-        _menu = new ContextMenuStrip
-        {
-            ShowImageMargin = false,
-            ShowCheckMargin = false,
-            DropShadowEnabled = false, // the square GDI shadow looks wrong around rounded corners
-            Renderer = new DarkMenuRenderer(),
-            Font = new Font("Segoe UI", 10f),
-            BackColor = DarkMenuRenderer.Back,
-            ForeColor = DarkMenuRenderer.Text,
-        };
+        _menu = new ContextMenuStrip();
+        Style(_menu);
+        _devicesMenu = new ToolStripDropDownMenu();
+        Style(_devicesMenu);
+        _devices = new ToolStripMenuItem("Devices") { DropDown = _devicesMenu };
 
         _toggle = Action("Show widget", () => ToggleRequested?.Invoke());
         _menu.Items.Add(_toggle);
@@ -86,6 +96,8 @@ public sealed class TrayIcon : IDisposable
 
         _infoStart = new ToolStripSeparator();
         _menu.Items.Add(_infoStart);
+        _devices.Available = false;
+        _menu.Items.Add(_devices);
         // Info rows go here (built each time the menu opens).
         _menu.Items.Add(new ToolStripSeparator());
 
@@ -109,13 +121,21 @@ public sealed class TrayIcon : IDisposable
         _menu.Items.Add(Action("Exit", () => ExitRequested?.Invoke()));
 
         _menu.Opening += (_, _) => BuildDynamicPart();
-        // Clicking a device row toggles it but keeps the menu open, so several can be changed at once.
-        _menu.Closing += (_, e) =>
+        // Clicking a device row toggles it but keeps the menus open, so several can be changed at once.
+        // ItemClicked comes before the menus start closing (a row's Click comes after), and the flag is
+        // cleared once this click is handled, so any other item still closes the menu.
+        _devicesMenu.ItemClicked += (_, e) =>
+        {
+            if (!e.ClickedItem!.Enabled) return; // the gray header
+            _keepOpen = true;
+            _devicesMenu.BeginInvoke(() => _keepOpen = false);
+        };
+        void StayOpen(object? _, ToolStripDropDownClosingEventArgs e)
         {
             if (_keepOpen && e.CloseReason == ToolStripDropDownCloseReason.ItemClicked) e.Cancel = true;
-            _keepOpen = false;
-        };
-        _menu.HandleCreated += (_, _) => StyleWindow(_menu.Handle);
+        }
+        _devicesMenu.Closing += StayOpen;
+        _menu.Closing += StayOpen;
 
         _icon = new NotifyIcon
         {
@@ -154,8 +174,13 @@ public sealed class TrayIcon : IDisposable
         _menu.AutoClose = false; // no tray click activated us, so it would close at once
         _menu.Show(new Point(wa.Right - 16, wa.Bottom - 8), ToolStripDropDownDirection.AboveLeft);
         var close = new System.Windows.Forms.Timer { Interval = 15000 };
-        close.Tick += (_, _) => { close.Dispose(); _menu.Close(); _menu.AutoClose = true; };
+        close.Tick += (_, _) => { close.Dispose(); _menu.Close(); _menu.AutoClose = true; _devicesMenu.AutoClose = true; };
         close.Start();
+        if (_devices.Available)
+        {
+            _devicesMenu.AutoClose = false;
+            _devices.ShowDropDown();
+        }
     }
 
     // ---- menu content ----
@@ -168,7 +193,7 @@ public sealed class TrayIcon : IDisposable
         foreach (var old in _infoItems) { _menu.Items.Remove(old); old.Dispose(); }
         _infoItems.Clear();
 
-        int at = _menu.Items.IndexOf(_infoStart) + 1;
+        int at = _menu.Items.IndexOf(_devices) + 1;
         void Info(string text)
         {
             var item = new ToolStripMenuItem(text) { Enabled = false };
@@ -179,33 +204,38 @@ public sealed class TrayIcon : IDisposable
         var connected = _last.Where(s => s.Connected).ToList();
         if (_updatedAt == null) Info("Reading devices…");
         else if (connected.Count == 0) Info("No devices connected");
-        else
-        {
-            // One row per connected device: ✓ = shown on the widget; click to hide / show it.
-            Info("Click a device to show or hide it");
-            foreach (var s in connected)
-            {
-                bool hidden = IsDeviceHidden(s.Name);
-                var name = s.Name;
-                var item = new ToolStripMenuItem(s.Name)
-                    { Checked = !hidden, Tag = hidden ? DarkMenuRenderer.MutedTag : null };
-                item.Click += (_, _) =>
-                {
-                    _keepOpen = true;
-                    bool nowHidden = !IsDeviceHidden(name);
-                    DeviceHiddenChanged?.Invoke(name, nowHidden);
-                    item.Checked = !nowHidden;
-                    item.Tag = nowHidden ? DarkMenuRenderer.MutedTag : null;
-                    item.Invalidate();
-                };
-                _menu.Items.Insert(at++, item);
-                _infoItems.Add(item);
-            }
-        }
+        _devices.Available = connected.Count > 0;
         Info(UpdatedText());
-
-        SizeItems();
+        SizeItems(_menu);
         _menu.ResumeLayout();
+
+        BuildDevicesMenu(connected);
+    }
+
+    /// <summary>One row per connected device: ✓ = shown on the widget; click to hide / show it.</summary>
+    private void BuildDevicesMenu(List<DeviceStatus> connected)
+    {
+        _devicesMenu.SuspendLayout();
+        foreach (var old in _devicesMenu.Items.Cast<ToolStripItem>().ToList()) { _devicesMenu.Items.Remove(old); old.Dispose(); }
+        _devicesMenu.Items.Add(new ToolStripMenuItem("Click a device to show or hide it") { Enabled = false });
+        foreach (var s in connected)
+        {
+            bool hidden = IsDeviceHidden(s.Name);
+            var name = s.Name;
+            var item = new ToolStripMenuItem(s.Name)
+                { Checked = !hidden, Tag = hidden ? DarkMenuRenderer.MutedTag : null };
+            item.Click += (_, _) =>
+            {
+                bool nowHidden = !IsDeviceHidden(name);
+                DeviceHiddenChanged?.Invoke(name, nowHidden);
+                item.Checked = !nowHidden;
+                item.Tag = nowHidden ? DarkMenuRenderer.MutedTag : null;
+                item.Invalidate();
+            };
+            _devicesMenu.Items.Add(item);
+        }
+        SizeItems(_devicesMenu);
+        _devicesMenu.ResumeLayout();
     }
 
     private static string Value(DeviceStatus s)
@@ -220,17 +250,17 @@ public sealed class TrayIcon : IDisposable
     }
 
     /// <summary>Fixed row height and one width for all rows, so the layout is predictable.</summary>
-    private void SizeItems()
+    private static void SizeItems(ToolStripDropDownMenu menu)
     {
-        int S(int px) => (int)Math.Round(px * _menu.DeviceDpi / 96.0);
+        int S(int px) => (int)Math.Round(px * menu.DeviceDpi / 96.0);
 
-        _menu.Padding = new Padding(S(5), S(6), S(5), S(6));
-        int textW = _menu.Items.OfType<ToolStripMenuItem>().Where(i => i.Available)
-            .Max(i => TextRenderer.MeasureText(i.Text, _menu.Font, Size.Empty, TextFormatFlags.NoPrefix).Width);
-        int width = Math.Max(S(250), textW + DarkMenuRenderer.TextLeft(_menu) + S(56));
+        menu.Padding = new Padding(S(5), S(6), S(5), S(6));
+        int textW = menu.Items.OfType<ToolStripMenuItem>().Where(i => i.Available)
+            .Max(i => TextRenderer.MeasureText(i.Text, menu.Font, Size.Empty, TextFormatFlags.NoPrefix).Width);
+        int width = Math.Max(S(250), textW + DarkMenuRenderer.TextLeft(menu) + S(56));
 
         int height = 0;
-        foreach (ToolStripItem item in _menu.Items)
+        foreach (ToolStripItem item in menu.Items)
         {
             item.AutoSize = false;
             item.Margin = Padding.Empty;
@@ -239,8 +269,8 @@ public sealed class TrayIcon : IDisposable
         }
 
         // The drop-down's own auto size ignores the item sizes above, so size it by hand.
-        _menu.AutoSize = false;
-        _menu.Size = new Size(width + _menu.Padding.Horizontal, height + _menu.Padding.Vertical);
+        menu.AutoSize = false;
+        menu.Size = new Size(width + menu.Padding.Horizontal, height + menu.Padding.Vertical);
     }
 
     private static ToolStripMenuItem Action(string text, Action onClick)
@@ -298,6 +328,18 @@ public sealed class TrayIcon : IDisposable
             var ts = e.ToolStrip!;
             if (e.Item.Selected && e.Item.Enabled) FillHover(e.Graphics, ts, e.Item);
             if (e.Item is ToolStripMenuItem { Checked: true }) DrawCheck(e.Graphics, ts, e.Item);
+            if (e.Item is ToolStripMenuItem { HasDropDown: true }) DrawChevron(e.Graphics, ts, e.Item);
+        }
+
+        private static void DrawChevron(Graphics g, ToolStrip ts, ToolStripItem item)
+        {
+            // ">" on the right: this row opens a side menu.
+            float h = S(ts, 9), w = h / 2f;
+            float x = item.Width - S(ts, 22) - w, y = (item.Height - h) / 2f;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using var pen = new Pen(Muted, Math.Max(1.5f, S(ts, 15) / 10f))
+                { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+            g.DrawLines(pen, new[] { new PointF(x, y), new PointF(x + w, y + h / 2f), new PointF(x, y + h) });
         }
 
         private static void FillHover(Graphics g, ToolStrip ts, ToolStripItem item)
