@@ -97,8 +97,8 @@ public sealed class TrayIcon : IDisposable
         _updatedAt = DateTime.Now;
 
         // Status also lives in the tooltip; the icon itself stays the app icon.
-        var parts = statuses.Select(s => $"{Short(s.Name)} {Value(s)}{(s.Charging ? "⚡" : "")}");
-        var text = string.Join("\n", parts);
+        var parts = statuses.Where(s => s.Connected).Select(s => $"{Short(s.Name)} {Value(s)}{(s.Charging ? "⚡" : "")}").ToList();
+        var text = parts.Count == 0 ? "Battery Widget · no devices connected" : string.Join("\n", parts);
         _icon.Text = text.Length > 127 ? text[..127] : text;
 
         if (_menu.Visible) BuildDynamicPart();
@@ -128,9 +128,10 @@ public sealed class TrayIcon : IDisposable
         foreach (var old in _infoItems) { _menu.Items.Remove(old); old.Dispose(); }
         _infoItems.Clear();
 
-        var rows = _last.Count == 0
-            ? new List<string> { "Reading devices…" }
-            : _last.Select(InfoLine).ToList();
+        var connected = _last.Where(s => s.Connected).ToList();
+        var rows = _updatedAt == null ? new List<string> { "Reading devices…" }
+            : connected.Count == 0 ? new List<string> { "No devices connected" }
+            : connected.Select(InfoLine).ToList();
         rows.Add(UpdatedText());
 
         int at = _menu.Items.IndexOf(_infoStart) + 1;

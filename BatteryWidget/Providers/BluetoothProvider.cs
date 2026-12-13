@@ -169,7 +169,7 @@ public sealed class BluetoothProvider : IBatteryProvider
         return (false, null);
     }
 
-    private static async Task<int?> ReadBatteryPropertyAsync(string address)
+    internal static async Task<int?> ReadBatteryPropertyAsync(string address)
     {
         try
         {

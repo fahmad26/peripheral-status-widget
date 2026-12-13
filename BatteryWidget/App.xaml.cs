@@ -92,6 +92,7 @@ public partial class App : Application
             };
             if (p != null) _providers.Add(p);
         }
+        _discovery = new BluetoothDiscovery(_config.Devices);
         if (e.Args.Contains("--demo")) _providers.Add(new DemoProvider());
         int statesAt = Array.IndexOf(e.Args, "--states");
         _previewOnly = statesAt >= 0;
@@ -107,7 +108,7 @@ public partial class App : Application
             // Diagnostics: read every device once, write the result next to the exe, and quit.
             _ = Task.Run(async () =>
             {
-                var results = await Task.WhenAll(_providers.Select(SafeRead));
+                var results = await ReadAllAsync();
                 var lines = results.Select(r =>
                     $"{r.Name} | connected={r.Connected} | percent={r.Percent?.ToString() ?? "-"} | approx={r.ApproxLevel?.ToString() ?? "-"} | level={r.LevelText ?? "-"} | charging={r.Charging} | full={r.Full} | {r.Detail}");
                 File.WriteAllLines(Path.Combine(DataDir, "dump.txt"), lines);
@@ -125,7 +126,7 @@ public partial class App : Application
         _tray.ToggleRequested += ToggleWidget;
         _tray.RefreshRequested += async () => await RefreshAsync();
         _tray.TopmostChanged += on => { _settings.Topmost = on; _window.Topmost = on; SaveSettings(); };
-        _tray.ResetPositionRequested += () => { _settings.Left = null; _settings.Top = null; _window.SnapToCorner(); SaveSettings(); };
+        _tray.ResetPositionRequested += () => { _settings.Left = null; _settings.Top = null; _settings.Bottom = null; _window.SnapToCorner(); SaveSettings(); };
         _tray.ExitRequested += ExitApp;
         _tray.SetTopmostChecked(_settings.Topmost);
         _tray.IsWidgetVisible = () => _window.IsVisible;
@@ -169,6 +170,16 @@ public partial class App : Application
     private int _settleRound;
     private bool _pending;
     private bool _previewOnly;
+    private BluetoothDiscovery? _discovery;
+
+    /// <summary>Configured devices, then any other connected Bluetooth device (found automatically).</summary>
+    private async Task<DeviceStatus[]> ReadAllAsync()
+    {
+        var configured = await Task.WhenAll(_providers.Select(SafeRead));
+        if (_previewOnly || _discovery == null) return configured;
+        try { return configured.Concat(await _discovery.ReadAsync()).ToArray(); }
+        catch (Exception ex) { LogError(ex); return configured; }
+    }
 
     private void OnDevicesChanged()
     {
@@ -205,7 +216,7 @@ public partial class App : Application
             do
             {
                 _pending = false;
-                var results = await Task.WhenAll(_providers.Select(SafeRead));
+                var results = await ReadAllAsync();
                 _window.Update(results);
                 _tray?.Update(results);
                 if (!_previewOnly)

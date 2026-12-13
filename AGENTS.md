@@ -23,6 +23,8 @@ Platform: Windows 11, single user. Stack: **C# / .NET 10 / WPF** (+ WinForms onl
 - Tray icon = the app icon (not a dynamic status icon). Status is in the tray tooltip and in the right-click menu.
 - Tray right-click menu is styled like the Claude desktop app's tray menu: dark (#2B2B2B), rounded corners (Windows 11 DWM), roomy rows, no check boxes (toggles show a drawn check mark on the right). Order: Show/Hide widget, Refresh now, Reset widget position | gray info rows (one per device + "Updated X min ago") | Always on top, Start with Windows | Exit.
 - Row text rules (keep consistent): value = % (or "~X%" estimate, "Wired" for K6 on cable, empty for a device with no battery data, "—" when not connected). Detail = connection only ("Wireless", "Bluetooth", "Dongle / cable"), or "Charging · was X%" (K6: "Charging · was X% on BT"), "Fully charged · was X%", or why it is not connected. No mV or other technical text. The bar has the same length on every row (spans the text and value columns); fully charged = plain green.
+- Only connected devices get a row (widget, tray menu, tooltip); "No devices connected" when none. A dragged widget is anchored by its bottom edge (`settings.json` `bottom`), so it grows upward as rows appear.
+- Any other paired Bluetooth device that is connected shows up by itself (`Providers/BluetoothDiscovery.cs`): % from the Windows battery property if it has one, otherwise connection only. Devices in devices.json are skipped by name (so they never appear twice), and one device with classic + LE sides appears once (deduplicated by address and name). Discovery is read-only: it never connects, disconnects or pairs.
 - Charging look: bar is green up to the level when charging started and blue for what was gained since, with a light sweeping left → right over the blue part.
 
 ## Layout
@@ -42,6 +44,7 @@ BatteryWidget/       source
   Providers/LogitechHidppProvider.cs   HID++ 2.0 reader + receiver event listener
   Providers/LogitechBatteryModel.cs    voltage → % using G HUB's power model file
   Providers/BluetoothProvider.cs       BT connection, Windows battery property, HID Battery Strength, USB cable
+  Providers/BluetoothDiscovery.cs      other connected Bluetooth devices, added automatically
   Providers/GamepadProvider.cs         Windows.Gaming.Input → XInput → Bluetooth fallback
   Providers/DemoProvider.cs            fake charging row for `--demo`, StateProvider for `--states`
   UI/MainWindow.xaml(.cs)   the widget (dark card, rows, bars, shimmer animation, drag to move)

@@ -80,6 +80,8 @@ public sealed class UserSettings
     public bool StartHidden { get; set; }
     public double? Left { get; set; }
     public double? Top { get; set; }
+    /// <summary>Bottom edge of a dragged widget: the widget grows upward from it as devices connect.</summary>
+    public double? Bottom { get; set; }
 }
 
 [JsonSerializable(typeof(AppConfig))]

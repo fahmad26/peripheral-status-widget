@@ -23,6 +23,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         Topmost = settings.Topmost;
 
+        // Rows come and go as devices (dis)connect; PlaceWindow keeps the bottom edge fixed.
         SizeChanged += (_, _) => PlaceWindow();
         Loaded += (_, _) => PlaceWindow();
         SystemParameters.StaticPropertyChanged += (_, e) =>
@@ -33,7 +34,10 @@ public partial class MainWindow : Window
 
     public void Update(IEnumerable<DeviceStatus> statuses)
     {
-        Rows.ItemsSource = statuses.Select(s => new DeviceRow(s)).ToList();
+        // Only connected devices get a row; a device appears again as soon as it connects.
+        var rows = statuses.Where(s => s.Connected).Select(s => new DeviceRow(s)).ToList();
+        Rows.ItemsSource = rows;
+        EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Updated.Text = "Updated " + DateTime.Now.ToString("HH:mm:ss");
     }
 
@@ -42,11 +46,11 @@ public partial class MainWindow : Window
     private void PlaceWindow()
     {
         var area = SystemParameters.WorkArea;
-        if (_settings.Left is double l && _settings.Top is double t)
+        if (_settings.Left is double l && _settings.Bottom is double b)
         {
-            // Keep a dragged position, but never let it fall off screen.
+            // Keep a dragged position (anchored at its bottom edge), but never let it fall off screen.
             Left = Math.Clamp(l, area.Left, Math.Max(area.Left, area.Right - ActualWidth));
-            Top = Math.Clamp(t, area.Top, Math.Max(area.Top, area.Bottom - ActualHeight));
+            Top = Math.Clamp(b - ActualHeight, area.Top, Math.Max(area.Top, area.Bottom - ActualHeight));
             return;
         }
         Left = area.Right - ActualWidth - 4;
@@ -59,6 +63,7 @@ public partial class MainWindow : Window
         DragMove();
         _settings.Left = Left;
         _settings.Top = Top;
+        _settings.Bottom = Top + ActualHeight;
         PositionChanged?.Invoke();
     }
 

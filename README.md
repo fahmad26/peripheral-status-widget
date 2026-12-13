@@ -1,4 +1,4 @@
-﻿# Battery Widget
+# Battery Widget
 
 A small Windows 11 widget in the bottom-right corner of the desktop that shows the battery and connection of your wireless devices, with an icon in the system tray.
 
@@ -25,14 +25,16 @@ Built for a Logitech G733 headset, a Keychron K6 keyboard and a Fantech gamepad,
 - **—** button on the widget: hide it to the system tray. **⟳** refreshes now.
 - Left-click the tray icon: show / hide the widget.
 - Right-click the tray icon: a dark menu with Show/Hide widget, Refresh now, Reset widget position, each device's current status, "Always on top", "Start with Windows", and Exit.
-- Drag the widget to move it; the position is remembered.
+- Only connected devices are shown; a device appears as soon as it connects and disappears when it disconnects.
+- Any other Bluetooth device you connect (headphones, a mouse, ...) is added automatically, with its battery % if Windows knows it. Devices already in `devices.json` are never added twice.
+- Drag the widget to move it; the position is remembered (it grows upward from its bottom edge).
 - Opening the exe again while it runs brings the widget back.
 - Status refreshes every 60 seconds (`refreshSeconds` in `devices.json`), and right away when a device is plugged in, unplugged, or (dis)connects over Bluetooth.
 - Notifications: "Low battery" at `lowBatteryPercent` (default 20%), and "Fully charged" when a charging device reaches 100%. Each fires once per event.
 
 ### What a row shows
 
-- **Value**: the battery % (`~70%` when it is an estimate), `Wired` for the K6 on its cable, nothing for a device that sends no battery data, `—` when not connected.
+- **Value**: the battery % (`~70%` when it is an estimate), `Wired` for the K6 on its cable, nothing for a device that sends no battery data.
 - **Detail**: how it is connected (`Wireless`, `Bluetooth`, `Dongle / cable`), or `Charging · was 40%`, `Fully charged · was 40%`, or why it is not connected.
 - **Bar**: green/amber/red by level. While charging, green up to the level when charging started and blue (with a moving light) for the part gained since. Fully charged is plain green.
 

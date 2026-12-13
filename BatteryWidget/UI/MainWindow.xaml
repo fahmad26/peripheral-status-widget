@@ -51,6 +51,10 @@
                 </StackPanel>
             </Grid>
 
+            <!-- Shown when no device is connected (disconnected devices are hidden) -->
+            <TextBlock x:Name="EmptyText" Text="No devices connected" Foreground="#99FFFFFF" FontSize="12"
+                       Margin="0,8,0,6" Visibility="Collapsed" />
+
             <!-- Device rows -->
             <ItemsControl x:Name="Rows">
                 <ItemsControl.ItemTemplate>
