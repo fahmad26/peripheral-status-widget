@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -27,27 +27,30 @@ public static class UpdateChecker
         return c;
     }
 
-    /// <summary>The latest release if it is newer than <paramref name="current"/>; null if not, or offline.</summary>
-    public static async Task<Release?> FindNewerAsync(Version current)
+    /// <summary>The latest release if it is newer than <paramref name="current"/> (else null).
+    /// <c>checkedOk</c> is false when GitHub could not be asked (offline, rate limit: 60 anonymous
+    /// requests an hour per IP address, shared with everyone behind the same address).</summary>
+    public static async Task<(bool checkedOk, Release? newer)> FindNewerAsync(Version current)
     {
         try
         {
             using var resp = await Http.GetAsync(LatestApi);
-            if (!resp.IsSuccessStatusCode) return null; // 404 = no release yet
+            if (resp.StatusCode == System.Net.HttpStatusCode.NotFound) return (true, null); // no release yet
+            if (!resp.IsSuccessStatusCode) return (false, null);
             using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
             var root = doc.RootElement;
-            if (root.TryGetProperty("draft", out var d) && d.GetBoolean()) return null;
-            if (root.TryGetProperty("prerelease", out var p) && p.GetBoolean()) return null;
+            if (root.TryGetProperty("draft", out var d) && d.GetBoolean()) return (true, null);
+            if (root.TryGetProperty("prerelease", out var p) && p.GetBoolean()) return (true, null);
             var tag = root.GetProperty("tag_name").GetString() ?? "";
             var url = root.TryGetProperty("html_url", out var u) ? u.GetString() : null;
-            if (!TryParse(tag, out var latest)) return null;
+            if (!TryParse(tag, out var latest)) return (true, null);
             // Only ever open a page on this repository.
             if (url == null || !url.StartsWith(RepoUrl + "/", StringComparison.OrdinalIgnoreCase)) url = RepoUrl + "/releases/latest";
-            return latest > Normalize(current) ? new Release(latest, tag, url) : null;
+            return (true, latest > Normalize(current) ? new Release(latest, tag, url) : null);
         }
         catch
         {
-            return null; // offline, rate-limited, unexpected reply: try again next time
+            return (false, null); // offline or unexpected reply
         }
     }
 

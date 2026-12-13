@@ -42,7 +42,7 @@ The widget checks GitHub for a newer release once a day (an anonymous request to
 
 1. Raise `<Version>` in `BatteryWidget/BatteryWidget.csproj` (and the "Version" line at the top of this file), commit and push.
 2. Run `.\release.ps1`. It builds `dist\BatteryWidget-vX.Y.zip` and refuses to if the exe contains a local path or user name.
-3. On GitHub: Releases → **Draft a new release**, tag `vX.Y`, attach the zip, **Publish release**.
+3. Tag and publish it: `git tag -a vX.Y -m "Battery Widget X.Y"`, `git push origin vX.Y`, then `gh release create vX.Y dist\BatteryWidget-vX.Y.zip --verify-tag --title "Battery Widget vX.Y"` (or on GitHub: Releases → **Draft a new release**, attach the zip, **Publish release**).
 
 Widgets already installed pick it up within a day.
 

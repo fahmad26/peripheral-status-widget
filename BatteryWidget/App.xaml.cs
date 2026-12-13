@@ -178,7 +178,12 @@ public partial class App : Application
 
         // Look for a newer release on GitHub a minute after start, then once a day.
         _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
-        _updateTimer.Tick += async (_, _) => { _updateTimer.Interval = TimeSpan.FromHours(24); await CheckForUpdateAsync(); };
+        _updateTimer.Tick += async (_, _) =>
+        {
+            // Once a day; if GitHub couldn't be asked (offline, rate limit), again in an hour.
+            bool ok = await CheckForUpdateAsync();
+            _updateTimer.Interval = ok ? TimeSpan.FromHours(24) : TimeSpan.FromHours(1);
+        };
         _updateTimer.Start();
 
         // `--fake-update v9.9`: shows the "Update available" row without asking GitHub (to check its look).
@@ -188,11 +193,12 @@ public partial class App : Application
 
     private DispatcherTimer? _updateTimer;
 
-    private async Task CheckForUpdateAsync()
+    private async Task<bool> CheckForUpdateAsync()
     {
         var current = typeof(App).Assembly.GetName().Version ?? new Version(1, 0);
-        var newer = await UpdateChecker.FindNewerAsync(current);
+        var (ok, newer) = await UpdateChecker.FindNewerAsync(current);
         if (newer != null) _tray?.SetUpdate(newer.Tag, newer.Url);
+        return ok;
     }
 
     private DeviceChangeWatcher? _deviceWatcher;
