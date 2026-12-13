@@ -1,6 +1,6 @@
 # Peripheral Status
 
-Version 1.0
+Version 1.1
 
 A small Windows 11 widget in the bottom-right corner of the desktop that shows the battery and connection of your wireless devices, with an icon in the system tray.
 
