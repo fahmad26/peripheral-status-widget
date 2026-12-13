@@ -36,6 +36,12 @@ public sealed class TrayIcon : IDisposable
     public event Action? ResetPositionRequested;
     public event Action? ExitRequested;
 
+    /// <summary>Owner hid or showed a device (name, hidden) from the menu.</summary>
+    public event Action<string, bool>? DeviceHiddenChanged;
+    public Func<string, bool> IsDeviceHidden { get; set; } = _ => false;
+
+    private bool _keepOpen;
+
     /// <summary>Lets the menu say "Show widget" or "Hide widget".</summary>
     public Func<bool>? IsWidgetVisible { get; set; }
 
@@ -77,6 +83,12 @@ public sealed class TrayIcon : IDisposable
         _menu.Items.Add(Action("Exit", () => ExitRequested?.Invoke()));
 
         _menu.Opening += (_, _) => BuildDynamicPart();
+        // Clicking a device row toggles it but keeps the menu open, so several can be changed at once.
+        _menu.Closing += (_, e) =>
+        {
+            if (_keepOpen && e.CloseReason == ToolStripDropDownCloseReason.ItemClicked) e.Cancel = true;
+            _keepOpen = false;
+        };
         _menu.HandleCreated += (_, _) => StyleWindow(_menu.Handle);
 
         _icon = new NotifyIcon
@@ -97,7 +109,7 @@ public sealed class TrayIcon : IDisposable
         _updatedAt = DateTime.Now;
 
         // Status also lives in the tooltip; the icon itself stays the app icon.
-        var parts = statuses.Where(s => s.Connected).Select(s => $"{Short(s.Name)} {Value(s)}{(s.Charging ? "⚡" : "")}").ToList();
+        var parts = statuses.Where(s => s.Connected && !IsDeviceHidden(s.Name)).Select(s => $"{Short(s.Name)} {Value(s)}{(s.Charging ? "⚡" : "")}").ToList();
         var text = parts.Count == 0 ? "Battery Widget · no devices connected" : string.Join("\n", parts);
         _icon.Text = text.Length > 127 ? text[..127] : text;
 
@@ -128,19 +140,42 @@ public sealed class TrayIcon : IDisposable
         foreach (var old in _infoItems) { _menu.Items.Remove(old); old.Dispose(); }
         _infoItems.Clear();
 
-        var connected = _last.Where(s => s.Connected).ToList();
-        var rows = _updatedAt == null ? new List<string> { "Reading devices…" }
-            : connected.Count == 0 ? new List<string> { "No devices connected" }
-            : connected.Select(InfoLine).ToList();
-        rows.Add(UpdatedText());
-
         int at = _menu.Items.IndexOf(_infoStart) + 1;
-        foreach (var row in rows)
+        void Info(string text)
         {
-            var item = new ToolStripMenuItem(row) { Enabled = false };
+            var item = new ToolStripMenuItem(text) { Enabled = false };
             _menu.Items.Insert(at++, item);
             _infoItems.Add(item);
         }
+
+        var connected = _last.Where(s => s.Connected).ToList();
+        if (_updatedAt == null) Info("Reading devices…");
+        else if (connected.Count == 0) Info("No devices connected");
+        else
+        {
+            // One row per connected device: ✓ = shown on the widget; click to hide / show it.
+            Info("Click a device to show or hide it");
+            foreach (var s in connected)
+            {
+                bool hidden = IsDeviceHidden(s.Name);
+                var name = s.Name;
+                var item = new ToolStripMenuItem(hidden ? $"{s.Name} · hidden" : InfoLine(s))
+                    { Checked = !hidden, Tag = hidden ? DarkMenuRenderer.MutedTag : null };
+                item.Click += (_, _) =>
+                {
+                    _keepOpen = true;
+                    bool nowHidden = !IsDeviceHidden(name);
+                    DeviceHiddenChanged?.Invoke(name, nowHidden);
+                    item.Checked = !nowHidden;
+                    item.Tag = nowHidden ? DarkMenuRenderer.MutedTag : null;
+                    item.Text = nowHidden ? $"{name} · hidden" : InfoLine(s);
+                    item.Invalidate();
+                };
+                _menu.Items.Insert(at++, item);
+                _infoItems.Add(item);
+            }
+        }
+        Info(UpdatedText());
 
         SizeItems();
         _menu.ResumeLayout();
@@ -226,6 +261,8 @@ public sealed class TrayIcon : IDisposable
         public static readonly Color Back = Color.FromArgb(0x2B, 0x2B, 0x2B);
         public static readonly Color Text = Color.FromArgb(0xF3, 0xF3, 0xF3);
         private static readonly Color Muted = Color.FromArgb(0x9E, 0x9E, 0x9E);
+        /// <summary>Tag for an enabled item drawn in the muted color (a hidden device).</summary>
+        public const string MutedTag = "muted";
         private static readonly Color Hover = Color.FromArgb(0x3D, 0x3D, 0x3D);
         private static readonly Color Line = Color.FromArgb(0x48, 0x48, 0x48);
 
@@ -273,7 +310,7 @@ public sealed class TrayIcon : IDisposable
             var item = e.Item;
             int left = TextLeft(ts) - ts.Padding.Left;
             var rect = new Rectangle(left, 0, item.Width - left - S(ts, 40), item.Height);
-            TextRenderer.DrawText(e.Graphics, item.Text, item.Font, rect, item.Enabled ? Text : Muted,
+            TextRenderer.DrawText(e.Graphics, item.Text, item.Font, rect, item.Enabled && !MutedTag.Equals(item.Tag) ? Text : Muted,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis |
                 TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
         }

@@ -26,7 +26,8 @@ Built for a Logitech G733 headset, a Keychron K6 keyboard and a Fantech gamepad,
 - Left-click the tray icon: show / hide the widget.
 - Right-click the tray icon: a dark menu with Show/Hide widget, Refresh now, Reset widget position, each device's current status, "Always on top", "Start with Windows", and Exit.
 - Only connected devices are shown; a device appears as soon as it connects and disappears when it disconnects.
-- Any other Bluetooth device you connect (headphones, a mouse, ...) is added automatically, with its battery % if Windows knows it. Devices already in `devices.json` are never added twice.
+- Any other device you connect is added automatically: Bluetooth devices (with their battery % if Windows knows it) and keyboards, mice, game controllers and headsets on a USB dongle or cable (connection only). Devices already in `devices.json` are never added twice.
+- To hide a device, right-click the tray icon and click its row (✓ = shown on the widget). A hidden device stays off the widget even when connected; click it again to show it.
 - Drag the widget to move it; the position is remembered (it grows upward from its bottom edge).
 - Opening the exe again while it runs brings the widget back.
 - Status refreshes every 60 seconds (`refreshSeconds` in `devices.json`), and right away when a device is plugged in, unplugged, or (dis)connects over Bluetooth.

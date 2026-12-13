@@ -82,6 +82,8 @@ public sealed class UserSettings
     public double? Top { get; set; }
     /// <summary>Bottom edge of a dragged widget: the widget grows upward from it as devices connect.</summary>
     public double? Bottom { get; set; }
+    /// <summary>Devices (by name) hidden from the widget from the tray menu, even while connected.</summary>
+    public List<string> HiddenDevices { get; set; } = new();
 }
 
 [JsonSerializable(typeof(AppConfig))]

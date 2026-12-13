@@ -92,7 +92,7 @@ public partial class App : Application
             };
             if (p != null) _providers.Add(p);
         }
-        _discovery = new BluetoothDiscovery(_config.Devices);
+        _discovery = new DeviceDiscovery(_config.Devices);
         if (e.Args.Contains("--demo")) _providers.Add(new DemoProvider());
         int statesAt = Array.IndexOf(e.Args, "--states");
         _previewOnly = statesAt >= 0;
@@ -129,6 +129,8 @@ public partial class App : Application
         _tray.ResetPositionRequested += () => { _settings.Left = null; _settings.Top = null; _settings.Bottom = null; _window.SnapToCorner(); SaveSettings(); };
         _tray.ExitRequested += ExitApp;
         _tray.SetTopmostChecked(_settings.Topmost);
+        _tray.IsDeviceHidden = IsHiddenDevice;
+        _tray.DeviceHiddenChanged += SetDeviceHidden;
         _tray.IsWidgetVisible = () => _window.IsVisible;
         if (e.Args.Contains("--menu-preview"))
         {
@@ -170,9 +172,20 @@ public partial class App : Application
     private int _settleRound;
     private bool _pending;
     private bool _previewOnly;
-    private BluetoothDiscovery? _discovery;
+    private DeviceDiscovery? _discovery;
 
-    /// <summary>Configured devices, then any other connected Bluetooth device (found automatically).</summary>
+    private bool IsHiddenDevice(string name) =>
+        _settings.HiddenDevices.Contains(name, StringComparer.OrdinalIgnoreCase);
+
+    private void SetDeviceHidden(string name, bool hidden)
+    {
+        _settings.HiddenDevices.RemoveAll(n => n.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (hidden) _settings.HiddenDevices.Add(name);
+        SaveSettings();
+        _ = RefreshAsync();
+    }
+
+    /// <summary>Configured devices, then any other connected Bluetooth or USB device (found automatically).</summary>
     private async Task<DeviceStatus[]> ReadAllAsync()
     {
         var configured = await Task.WhenAll(_providers.Select(SafeRead));
@@ -217,11 +230,13 @@ public partial class App : Application
             {
                 _pending = false;
                 var results = await ReadAllAsync();
-                _window.Update(results);
+                // Devices the owner hid from the tray menu stay off the widget (and get no notices).
+                var shown = results.Where(r => !IsHiddenDevice(r.Name)).ToArray();
+                _window.Update(shown);
                 _tray?.Update(results);
                 if (!_previewOnly)
                 {
-                    Notify(results);
+                    Notify(shown);
                     AppendHistory(results);
                 }
             } while (_pending);

@@ -21,10 +21,15 @@ Platform: Windows 11, single user. Stack: **C# / .NET 10 / WPF** (+ WinForms onl
 - G733 numbers should match Logitech G HUB as closely as possible.
 - Auto-start at sign-in is ON. Start Menu shortcut "Battery Widget" exists.
 - Tray icon = the app icon (not a dynamic status icon). Status is in the tray tooltip and in the right-click menu.
-- Tray right-click menu is styled like the Claude desktop app's tray menu: dark (#2B2B2B), rounded corners (Windows 11 DWM), roomy rows, no check boxes (toggles show a drawn check mark on the right). Order: Show/Hide widget, Refresh now, Reset widget position | gray info rows (one per device + "Updated X min ago") | Always on top, Start with Windows | Exit.
+- Tray right-click menu is styled like the Claude desktop app's tray menu: dark (#2B2B2B), rounded corners (Windows 11 DWM), roomy rows, no check boxes (toggles show a drawn check mark on the right). Order: Show/Hide widget, Refresh now, Reset widget position | "Click a device to show or hide it", one clickable row per connected device (✓ = shown, hidden ones gray with "· hidden"), "Updated X min ago" | Always on top, Start with Windows | Exit.
 - Row text rules (keep consistent): value = % (or "~X%" estimate, "Wired" for K6 on cable, empty for a device with no battery data, "—" when not connected). Detail = connection only ("Wireless", "Bluetooth", "Dongle / cable"), or "Charging · was X%" (K6: "Charging · was X% on BT"), "Fully charged · was X%", or why it is not connected. No mV or other technical text. The bar has the same length on every row (spans the text and value columns); fully charged = plain green.
 - Only connected devices get a row (widget, tray menu, tooltip); "No devices connected" when none. A dragged widget is anchored by its bottom edge (`settings.json` `bottom`), so it grows upward as rows appear.
-- Any other paired Bluetooth device that is connected shows up by itself (`Providers/BluetoothDiscovery.cs`): % from the Windows battery property if it has one, otherwise connection only. Devices in devices.json are skipped by name (so they never appear twice), and one device with classic + LE sides appears once (deduplicated by address and name). Discovery is read-only: it never connects, disconnects or pairs.
+- Other connected devices show up by themselves (`Providers/DeviceDiscovery.cs`):
+  - paired Bluetooth devices that are connected: % from the Windows battery property if it has one, otherwise connection only ("Bluetooth");
+  - external USB input devices (dongle or cable): HID collections whose instance id starts `HID\VID_`, whose parent is a `USB\` device (drops G HUB's virtual keyboard), and whose container is not the computer's own `{00000000-0000-0000-FFFF-FFFFFFFFFFFF}` (drops the laptop's ITE keyboard etc). Only keyboard / mouse / joystick / gamepad usages, or consumer-control-only devices named like a headset (so microphones and webcams stay out). One row per device container, named by Windows' container name, detail "Dongle / cable", no battery (`NoBattery`).
+  - Never twice: configured devices are skipped by name and by USB VID/PID (`usbMatch`, the Logitech receiver PIDs); XInput "IG_" collections are left to the gamepad provider; Bluetooth classic + LE sides and USB collections are deduplicated by address, container and name.
+  - Read-only: it never connects, disconnects or pairs, and sends nothing to a device.
+- Hide / unhide: the tray menu lists every connected device (✓ = shown on the widget); clicking a row toggles it and keeps the menu open. Hidden names are saved in `settings.json` `hiddenDevices`. A hidden device stays off the widget and the tooltip and gets no notices, but is still logged in history.csv.
 - Charging look: bar is green up to the level when charging started and blue for what was gained since, with a light sweeping left → right over the blue part.
 
 ## Layout
@@ -44,7 +49,7 @@ BatteryWidget/       source
   Providers/LogitechHidppProvider.cs   HID++ 2.0 reader + receiver event listener
   Providers/LogitechBatteryModel.cs    voltage → % using G HUB's power model file
   Providers/BluetoothProvider.cs       BT connection, Windows battery property, HID Battery Strength, USB cable
-  Providers/BluetoothDiscovery.cs      other connected Bluetooth devices, added automatically
+  Providers/DeviceDiscovery.cs         other connected Bluetooth and USB/dongle devices, added automatically
   Providers/GamepadProvider.cs         Windows.Gaming.Input → XInput → Bluetooth fallback
   Providers/DemoProvider.cs            fake charging row for `--demo`, StateProvider for `--states`
   UI/MainWindow.xaml(.cs)   the widget (dark card, rows, bars, shimmer animation, drag to move)
