@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Windows;
 using System.Windows.Media;
 using BatteryWidget.Core;
@@ -23,7 +23,9 @@ public sealed class DeviceRow
             "keyboard" => "",
             "gamepad" => "",
             "mouse" => "",
-            _ => "",
+            "audio" => "",
+            "mic" => "",
+            _ => "", // generic device
         };
 
         int? level = s.Percent ?? s.ApproxLevel;

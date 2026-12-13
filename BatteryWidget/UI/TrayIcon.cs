@@ -159,7 +159,7 @@ public sealed class TrayIcon : IDisposable
             {
                 bool hidden = IsDeviceHidden(s.Name);
                 var name = s.Name;
-                var item = new ToolStripMenuItem(hidden ? $"{s.Name} · hidden" : InfoLine(s))
+                var item = new ToolStripMenuItem(s.Name)
                     { Checked = !hidden, Tag = hidden ? DarkMenuRenderer.MutedTag : null };
                 item.Click += (_, _) =>
                 {
@@ -168,7 +168,6 @@ public sealed class TrayIcon : IDisposable
                     DeviceHiddenChanged?.Invoke(name, nowHidden);
                     item.Checked = !nowHidden;
                     item.Tag = nowHidden ? DarkMenuRenderer.MutedTag : null;
-                    item.Text = nowHidden ? $"{name} · hidden" : InfoLine(s);
                     item.Invalidate();
                 };
                 _menu.Items.Insert(at++, item);
@@ -179,14 +178,6 @@ public sealed class TrayIcon : IDisposable
 
         SizeItems();
         _menu.ResumeLayout();
-    }
-
-    private static string InfoLine(DeviceStatus s)
-    {
-        var line = $"{s.Name} · {Value(s)}";
-        if (s.Full) line += " · fully charged";
-        else if (s.Charging && s.LevelText != "Charging") line += " · charging";
-        return line;
     }
 
     private static string Value(DeviceStatus s)

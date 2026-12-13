@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -131,7 +131,7 @@ public sealed class DeviceDiscovery
                     (1, 6) => "keyboard",
                     (1, 2) => "mouse",
                     (1, 4) or (1, 5) => "gamepad",
-                    (0x0C, 1) => "consumer",
+                    (0x0C, 1) => "consumer",   // volume / mute buttons: audio devices
                     _ => null,
                 };
                 if (kind == null) continue;
@@ -149,9 +149,8 @@ public sealed class DeviceDiscovery
                 if (icon == "device")
                     icon = kinds.Contains("gamepad") ? "gamepad" : kinds.Contains("mouse") ? "mouse"
                          : kinds.Contains("keyboard") ? "keyboard" : "device";
-                // Consumer-control-only devices (microphones, speakers, webcams) are left out unless they
-                // look like a headset by name.
-                if (kinds.SetEquals(new[] { "consumer" }) && icon != "headset") continue;
+                // Consumer-control-only devices are usually audio (USB microphones, speakers, DACs).
+                if (icon == "device" && kinds.SetEquals(new[] { "consumer" })) icon = "audio";
                 result.Add(new DeviceStatus
                 {
                     Name = name, Icon = icon, Connected = true, NoBattery = true, Detail = "Dongle / cable",
@@ -218,7 +217,9 @@ public sealed class DeviceDiscovery
     }
 
     private static string NameIcon(string name) =>
-        Regex.IsMatch(name, "bud|head|pods|ear|audio|speaker|sound", RegexOptions.IgnoreCase) ? "headset"
+        Regex.IsMatch(name, "bud|head|pods|ear", RegexOptions.IgnoreCase) ? "headset"
+        : Regex.IsMatch(name, "speaker|sound|audio|dac", RegexOptions.IgnoreCase) ? "audio"
+        : Regex.IsMatch(name, @"\bmic|microphone", RegexOptions.IgnoreCase) ? "mic"
         : Regex.IsMatch(name, "keyboard|keys", RegexOptions.IgnoreCase) ? "keyboard"
         : Regex.IsMatch(name, "mouse|mx ", RegexOptions.IgnoreCase) ? "mouse"
         : Regex.IsMatch(name, "pad|controller|xbox|dualsense", RegexOptions.IgnoreCase) ? "gamepad"

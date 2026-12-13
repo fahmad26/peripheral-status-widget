@@ -26,7 +26,7 @@ Built for a Logitech G733 headset, a Keychron K6 keyboard and a Fantech gamepad,
 - Left-click the tray icon: show / hide the widget.
 - Right-click the tray icon: a dark menu with Show/Hide widget, Refresh now, Reset widget position, each device's current status, "Always on top", "Start with Windows", and Exit.
 - Only connected devices are shown; a device appears as soon as it connects and disappears when it disconnects.
-- Any other device you connect is added automatically: Bluetooth devices (with their battery % if Windows knows it) and keyboards, mice, game controllers and headsets on a USB dongle or cable (connection only). Devices already in `devices.json` are never added twice.
+- Any other device you connect is added automatically: Bluetooth devices (with their battery % if Windows knows it) and keyboards, mice, game controllers, headsets and USB audio devices (such as a USB microphone) on a dongle or cable (connection only). Devices already in `devices.json` are never added twice.
 - To hide a device, right-click the tray icon and click its row (✓ = shown on the widget). A hidden device stays off the widget even when connected; click it again to show it.
 - Drag the widget to move it; the position is remembered (it grows upward from its bottom edge).
 - Opening the exe again while it runs brings the widget back.
@@ -55,7 +55,7 @@ Edit `App\devices.json` and restart the widget. Types:
 - `bluetooth`: `bluetoothName` (part of the name in Windows), `usbMatch` (e.g. `VID_05AC&PID_024F`) for cable detection, `stepped` (`true` shows High / Medium / Low instead of a %).
 - `gamepad`: `nameContains` (empty = first gamepad found), optional `bluetoothName`.
 
-`icon`: `headset`, `keyboard`, `gamepad`, `mouse`, or `device`.
+`icon`: `headset`, `keyboard`, `gamepad`, `mouse`, `audio`, `mic`, or `device`.
 
 ## Data kept on disk
 
