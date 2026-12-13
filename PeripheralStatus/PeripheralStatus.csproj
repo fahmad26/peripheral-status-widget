@@ -8,7 +8,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>PeripheralStatus</AssemblyName>
-    <RootNamespace>BatteryWidget</RootNamespace>
+    <RootNamespace>PeripheralStatus</RootNamespace>
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <Product>Peripheral Status</Product>
@@ -31,7 +31,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Assets\app.ico" LogicalName="BatteryWidget.app.ico" />
+    <EmbeddedResource Include="Assets\app.ico" LogicalName="PeripheralStatus.app.ico" />
   </ItemGroup>
 
   <ItemGroup>

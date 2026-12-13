@@ -5,10 +5,10 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using BatteryWidget.Core;
+using PeripheralStatus.Core;
 using HidSharp;
 
-namespace BatteryWidget.Providers;
+namespace PeripheralStatus.Providers;
 
 /// <summary>
 /// Reads battery from a Logitech Lightspeed/Unifying receiver over HID++ 2.0.

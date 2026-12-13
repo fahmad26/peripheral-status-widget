@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 
-namespace BatteryWidget.Core;
+namespace PeripheralStatus.Core;
 
 /// <summary>
 /// Raises <see cref="Changed"/> when Windows reports a device arriving or leaving

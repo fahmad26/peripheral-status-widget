@@ -3,11 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
-using BatteryWidget.Core;
+using PeripheralStatus.Core;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Enumeration;
 
-namespace BatteryWidget.Providers;
+namespace PeripheralStatus.Providers;
 
 /// <summary>
 /// Finds connected devices that are not in devices.json, so they show up in the widget by themselves:

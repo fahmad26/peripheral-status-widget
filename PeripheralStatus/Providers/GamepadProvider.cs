@@ -2,11 +2,11 @@
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
-using BatteryWidget.Core;
+using PeripheralStatus.Core;
 using Windows.Gaming.Input;
 using Windows.System.Power;
 
-namespace BatteryWidget.Providers;
+namespace PeripheralStatus.Providers;
 
 /// <summary>
 /// Gamepad battery. First tries Windows.Gaming.Input (real % and charging, when the driver reports it),

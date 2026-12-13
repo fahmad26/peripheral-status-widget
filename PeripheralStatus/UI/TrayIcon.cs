@@ -5,10 +5,10 @@ using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
-using BatteryWidget.Core;
+using PeripheralStatus.Core;
 using Microsoft.Win32;
 
-namespace BatteryWidget.UI;
+namespace PeripheralStatus.UI;
 
 /// <summary>
 /// System tray icon (the app icon) with a dark, rounded right-click menu:
@@ -409,7 +409,7 @@ public sealed class TrayIcon : IDisposable
     /// <summary>The app icon (same as the exe and Start menu), at the tray's size.</summary>
     private void SetAppIcon()
     {
-        using var stream = typeof(TrayIcon).Assembly.GetManifestResourceStream("BatteryWidget.app.ico");
+        using var stream = typeof(TrayIcon).Assembly.GetManifestResourceStream("PeripheralStatus.app.ico");
         _icon.Icon = stream != null
             ? new Icon(stream, SystemInformation.SmallIconSize)
             : Icon.ExtractAssociatedIcon(Environment.ProcessPath!);

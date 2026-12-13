@@ -5,7 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Xml.Linq;
 
-namespace BatteryWidget.Providers;
+namespace PeripheralStatus.Providers;
 
 /// <summary>
 /// Voltage → % for Logitech devices that only report battery voltage (HID++ 0x1F20).

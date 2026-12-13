@@ -1,9 +1,9 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using BatteryWidget.Core;
+using PeripheralStatus.Core;
 
-namespace BatteryWidget.Providers;
+namespace PeripheralStatus.Providers;
 
 /// <summary>Fake charging device, shown only with --demo, to preview the charging bar and animation.</summary>
 public sealed class DemoProvider : IBatteryProvider

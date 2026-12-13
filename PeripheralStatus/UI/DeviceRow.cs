@@ -1,9 +1,9 @@
 ﻿using System;
 using System.Windows;
 using System.Windows.Media;
-using BatteryWidget.Core;
+using PeripheralStatus.Core;
 
-namespace BatteryWidget.UI;
+namespace PeripheralStatus.UI;
 
 /// <summary>What one row of the widget shows.</summary>
 public sealed class DeviceRow

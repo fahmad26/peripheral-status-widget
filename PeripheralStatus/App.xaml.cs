@@ -7,11 +7,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
-using BatteryWidget.Core;
-using BatteryWidget.Providers;
-using BatteryWidget.UI;
+using PeripheralStatus.Core;
+using PeripheralStatus.Providers;
+using PeripheralStatus.UI;
 
-namespace BatteryWidget;
+namespace PeripheralStatus;
 
 public partial class App : Application
 {
@@ -46,7 +46,7 @@ public partial class App : Application
     private static string ConfigPath => Path.Combine(BaseDir, "devices.json");
 
     // Settings and logs live next to the exe when that folder is writable (easy to find),
-    // otherwise (e.g. Program Files) in %APPDATA%\BatteryWidget.
+    // otherwise (e.g. Program Files) in %APPDATA%\PeripheralStatus (or the old %APPDATA%\BatteryWidget if it exists).
     private static readonly Lazy<string> _dataDir = new(() =>
     {
         try

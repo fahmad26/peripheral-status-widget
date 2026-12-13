@@ -2,7 +2,7 @@
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 
-namespace BatteryWidget.Core;
+namespace PeripheralStatus.Core;
 
 /// <summary>Result of reading one device.</summary>
 public sealed class DeviceStatus

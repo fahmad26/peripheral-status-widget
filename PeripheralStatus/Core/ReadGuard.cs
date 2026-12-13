@@ -1,7 +1,7 @@
 using System;
 using System.Threading.Tasks;
 
-namespace BatteryWidget.Core;
+namespace PeripheralStatus.Core;
 
 /// <summary>
 /// Runs one kind of read with a time limit and never two at once: if the previous read is still

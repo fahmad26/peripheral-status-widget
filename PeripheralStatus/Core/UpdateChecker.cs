@@ -3,7 +3,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
 
-namespace BatteryWidget.Core;
+namespace PeripheralStatus.Core;
 
 /// <summary>
 /// Asks GitHub (public API, no sign-in) for the latest release of the widget's repository and

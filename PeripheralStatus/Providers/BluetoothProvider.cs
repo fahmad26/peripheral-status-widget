@@ -4,12 +4,12 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
-using BatteryWidget.Core;
+using PeripheralStatus.Core;
 using HidSharp;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Enumeration;
 
-namespace BatteryWidget.Providers;
+namespace PeripheralStatus.Providers;
 
 /// <summary>
 /// Bluetooth device (classic or LE) with an optional USB cable connection.

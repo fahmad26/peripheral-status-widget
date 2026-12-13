@@ -5,9 +5,9 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
-using BatteryWidget.Core;
+using PeripheralStatus.Core;
 
-namespace BatteryWidget.UI;
+namespace PeripheralStatus.UI;
 
 public partial class MainWindow : Window
 {

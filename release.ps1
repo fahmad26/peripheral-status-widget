@@ -5,14 +5,14 @@
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-[xml]$proj = Get-Content (Join-Path $root 'BatteryWidget\BatteryWidget.csproj')
+[xml]$proj = Get-Content (Join-Path $root 'PeripheralStatus\PeripheralStatus.csproj')
 $version = ($proj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1)
 $short = ($version -replace '\.0$', '')
 $out = Join-Path $root 'dist\build'
 $zip = Join-Path $root "dist\PeripheralStatus-v$short.zip"
 
 Remove-Item -Recurse -Force (Join-Path $root 'dist') -ErrorAction SilentlyContinue
-Push-Location (Join-Path $root 'BatteryWidget')
+Push-Location (Join-Path $root 'PeripheralStatus')
 try {
     dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true `
         -p:IncludeNativeLibrariesForSelfExtract=true -o $out -nologo -v q
