@@ -46,9 +46,6 @@ public partial class MainWindow : Window
     private void PlaceWindow()
     {
         var area = SystemParameters.WorkArea;
-        // Older settings saved only the top edge: take the bottom edge from it once.
-        if (_settings.Bottom == null && _settings.Top is double top0 && ActualHeight > 0)
-            _settings.Bottom = top0 + ActualHeight;
         if (_settings.Left is double l && _settings.Bottom is double b)
         {
             // Keep a dragged position (anchored at its bottom edge), but never let it fall off screen.
