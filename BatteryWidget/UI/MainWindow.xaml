@@ -43,7 +43,7 @@
         <StackPanel Margin="14,10,14,12">
             <!-- Header -->
             <Grid Margin="0,0,0,6">
-                <TextBlock Text="Device battery" Foreground="#CCFFFFFF" FontSize="12" FontWeight="SemiBold"
+                <TextBlock Text="Peripheral status" Foreground="#CCFFFFFF" FontSize="12" FontWeight="SemiBold"
                            VerticalAlignment="Center" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button Style="{StaticResource HeaderButton}" Content="&#xE72C;" ToolTip="Refresh" Click="OnRefresh" />
