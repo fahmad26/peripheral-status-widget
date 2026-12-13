@@ -22,15 +22,31 @@ public sealed class GamepadProvider : IBatteryProvider
     {
         _cfg = cfg;
         // Optional Bluetooth mode: a Bluetooth HID gamepad is not an XInput device, so look it up by name.
-        if (!string.IsNullOrWhiteSpace(cfg.BluetoothName)) _bluetooth = new BluetoothProvider(cfg);
+        // (Without the USB id: that one is the dongle's, not a cable on the Bluetooth side.)
+        if (!string.IsNullOrWhiteSpace(cfg.BluetoothName))
+            _bluetooth = new BluetoothProvider(new DeviceConfig
+                { Name = cfg.Name, Icon = cfg.Icon, Type = "bluetooth", BluetoothName = cfg.BluetoothName });
     }
 
     public string Name => _cfg.Name;
 
     public async Task<DeviceStatus> ReadAsync()
     {
-        var local = await Task.Run(() => TryWindowsGamingInput() ?? TryXInput());
+        var local = await Task.Run(TryWindowsGamingInput);
         if (local != null) return local;
+
+        if (!string.IsNullOrWhiteSpace(_cfg.UsbMatch))
+        {
+            // Dongle / cable recognised by its own USB id, so another controller is never shown under
+            // this name. (The Fantech dongle and cable look like a wired Xbox 360 pad: no battery data.)
+            if (await BluetoothProvider.IsUsbPresentAsync(_cfg.UsbMatch))
+                return new DeviceStatus { Name = _cfg.Name, Icon = _cfg.Icon, Connected = true, NoBattery = true, Detail = "Dongle / cable" };
+        }
+        else if (await Task.Run(TryXInput) is { } xinput)
+        {
+            // No USB id configured: the first XInput controller, whatever its brand.
+            return xinput;
+        }
 
         if (_bluetooth != null)
         {
@@ -124,11 +140,9 @@ public sealed class GamepadProvider : IBatteryProvider
     private static class XInput
     {
         public const byte BATTERY_DEVTYPE_GAMEPAD = 0x00;
-        public const byte BATTERY_TYPE_DISCONNECTED = 0x00;
         public const byte BATTERY_TYPE_WIRED = 0x01;
         public const byte BATTERY_TYPE_ALKALINE = 0x02;
         public const byte BATTERY_TYPE_NIMH = 0x03;
-        public const byte BATTERY_LEVEL_EMPTY = 0x00;
         public const byte BATTERY_LEVEL_LOW = 0x01;
         public const byte BATTERY_LEVEL_MEDIUM = 0x02;
         public const byte BATTERY_LEVEL_FULL = 0x03;

@@ -109,9 +109,11 @@ public sealed class TrayIcon : IDisposable
         _updatedAt = DateTime.Now;
 
         // Status also lives in the tooltip; the icon itself stays the app icon.
-        var parts = statuses.Where(s => s.Connected && !IsDeviceHidden(s.Name)).Select(s => $"{Short(s.Name)} {Value(s)}{(s.Charging ? "⚡" : "")}").ToList();
+        // Full names; a device with no battery data is listed by name only (the tooltip holds 127 characters).
+        var parts = statuses.Where(s => s.Connected && !IsDeviceHidden(s.Name))
+            .Select(s => s.NoBattery ? s.Name : $"{s.Name} {Value(s)}{(s.Charging ? "⚡" : "")}").ToList();
         var text = parts.Count == 0 ? "Battery Widget · no devices connected" : string.Join("\n", parts);
-        _icon.Text = text.Length > 127 ? text[..127] : text;
+        _icon.Text = text.Length > 127 ? text[..126] + "…" : text;
 
         if (_menu.Visible) BuildDynamicPart();
     }
@@ -220,12 +222,6 @@ public sealed class TrayIcon : IDisposable
         var item = new ToolStripMenuItem(text);
         item.Click += (_, _) => onClick();
         return item;
-    }
-
-    private static string Short(string name)
-    {
-        var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return words.Length > 1 ? words[^1] : name;
     }
 
     // ---- window look (Windows 11: rounded corners, dark border) ----

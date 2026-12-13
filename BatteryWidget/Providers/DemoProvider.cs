@@ -19,7 +19,7 @@ public sealed class DemoProvider : IBatteryProvider
 }
 
 /// <summary>
-/// `--states [g733|k6|fantech]`: one fake row per state each real provider can produce, to check the
+/// `--states [g733|k6|fantech|other]`: one fake row per state each real provider can produce, to check the
 /// rows look consistent. Keep these in step with the texts in the providers.
 /// </summary>
 public sealed class StateProvider : IBatteryProvider
@@ -50,6 +50,12 @@ public sealed class StateProvider : IBatteryProvider
             ("fantech", new() { Name = "Fantech · dongle", Icon = "gamepad", Connected = true, NoBattery = true, Detail = "Dongle / cable" }),
             ("fantech", new() { Name = "Fantech · Bluetooth", Icon = "gamepad", Connected = true, NoBattery = true, Detail = "Bluetooth" }),
             ("fantech", new() { Name = "Fantech · off", Icon = "gamepad", Connected = false, Detail = "Not connected" }),
+
+            // Devices found automatically (DeviceDiscovery)
+            ("other", new() { Name = "Bluetooth earbuds", Icon = "headset", Connected = true, Percent = 64, Detail = "Bluetooth" }),
+            ("other", new() { Name = "Bluetooth mouse", Icon = "mouse", Connected = true, NoBattery = true, Detail = "Bluetooth" }),
+            ("other", new() { Name = "USB mouse", Icon = "mouse", Connected = true, NoBattery = true, Detail = "Dongle / cable" }),
+            ("other", new() { Name = "USB microphone", Icon = "audio", Connected = true, NoBattery = true, Detail = "Dongle / cable" }),
         };
         return rows.Where(r => string.IsNullOrEmpty(only) || r.group == only).Select(r => (IBatteryProvider)new StateProvider(r.s));
     }

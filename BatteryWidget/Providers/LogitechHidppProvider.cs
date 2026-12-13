@@ -95,10 +95,11 @@ public sealed class LogitechHidppProvider : IBatteryProvider
                 stream.ReadTimeout = 400;
                 stream.WriteTimeout = 400;
 
-                foreach (var devIdx in DeviceIndexes)
+                // The index that answered last time first, so a normal read is quick.
+                foreach (var devIdx in DeviceIndexes.OrderBy(i => i == _lastIdx ? 0 : 1))
                 {
                     var s = TryReadBattery(stream, dev, devIdx);
-                    if (s != null) return s;
+                    if (s != null) { _lastIdx = devIdx; return s; }
                 }
             }
             catch
@@ -114,13 +115,18 @@ public sealed class LogitechHidppProvider : IBatteryProvider
         return Status(false, "Off or out of range");
     }
 
+    private byte _lastIdx = 0xFF;
+
     private DeviceStatus? TryReadBattery(HidStream stream, HidDevice dev, byte devIdx)
     {
         // 0x1004 Unified Battery: get_status (fn 1)
-        var idx = GetFeatureIndex(stream, dev, devIdx, 0x1004);
+        var idx = GetFeatureIndex(stream, dev, devIdx, 0x1004, out bool answered);
+        // Nothing answers at this index (headset off, or no device there): don't wait for the
+        // other two feature lookups to time out as well.
+        if (!answered) return null;
         if (idx is > 0)
         {
-            var r = Request(stream, dev, devIdx, idx.Value, 1);
+            var r = Request(stream, dev, devIdx, idx.Value, 1, out _);
             if (r != null)
             {
                 int pct = r[4];
@@ -130,10 +136,10 @@ public sealed class LogitechHidppProvider : IBatteryProvider
         }
 
         // 0x1000 Battery Status: get_level_status (fn 0)
-        idx = GetFeatureIndex(stream, dev, devIdx, 0x1000);
+        idx = GetFeatureIndex(stream, dev, devIdx, 0x1000, out _);
         if (idx is > 0)
         {
-            var r = Request(stream, dev, devIdx, idx.Value, 0);
+            var r = Request(stream, dev, devIdx, idx.Value, 0, out _);
             if (r != null)
             {
                 int pct = r[4];
@@ -145,10 +151,10 @@ public sealed class LogitechHidppProvider : IBatteryProvider
         // 0x1F20 ADC Measurement: voltage in mV + flags.
         //   bit0 = reading valid, bit1 = on USB power, bit2 = charge complete
         //   (bit2 seen set together with bit1 exactly when G HUB shows 100% on the cable).
-        idx = GetFeatureIndex(stream, dev, devIdx, 0x1F20);
+        idx = GetFeatureIndex(stream, dev, devIdx, 0x1F20, out _);
         if (idx is > 0)
         {
-            var r = Request(stream, dev, devIdx, idx.Value, 0);
+            var r = Request(stream, dev, devIdx, idx.Value, 0, out _);
             if (r != null)
             {
                 int mv = (r[4] << 8) | r[5];
@@ -268,9 +274,13 @@ public sealed class LogitechHidppProvider : IBatteryProvider
                 }
 
                 // One reader per collection: connection notices come on the short (7-byte) one,
-                // feature events on the long (20-byte) one. Ends when the receiver is unplugged.
-                var readers = devices.Select(d => Task.Run(() => Listen(d))).ToArray();
+                // feature events on the long (20-byte) one. When one ends (receiver unplugged), stop
+                // them all before starting over, so readers never pile up.
+                using var stop = new CancellationTokenSource();
+                var readers = devices.Select(d => Task.Run(() => Listen(d, stop.Token))).ToArray();
                 Task.WaitAny(readers);
+                stop.Cancel();
+                Task.WaitAll(readers, TimeSpan.FromSeconds(10));
             }
             catch
             {
@@ -279,12 +289,21 @@ public sealed class LogitechHidppProvider : IBatteryProvider
         }
     }
 
-    private void Listen(HidDevice dev)
+    private void Listen(HidDevice dev, CancellationToken stop)
+    {
+        try { ListenCore(dev, stop); }
+        catch
+        {
+            // Receiver unplugged or the collection can't be opened: expected, nothing to log.
+        }
+    }
+
+    private void ListenCore(HidDevice dev, CancellationToken stop)
     {
         using var s = dev.Open();
-        s.ReadTimeout = 5000;
+        s.ReadTimeout = 2000;
         var buf = new byte[Math.Max(dev.GetMaxInputReportLength(), 20)];
-        while (true)
+        while (!stop.IsCancellationRequested)
         {
             int n;
             try { n = s.Read(buf, 0, buf.Length); }
@@ -307,15 +326,19 @@ public sealed class LogitechHidppProvider : IBatteryProvider
         try { return d.GetMaxOutputReportLength(); } catch { return 0; }
     }
 
-    private static byte? GetFeatureIndex(HidStream s, HidDevice d, byte devIdx, ushort featureId)
+    private static byte? GetFeatureIndex(HidStream s, HidDevice d, byte devIdx, ushort featureId, out bool answered)
     {
         // Root feature (index 0), function 0 = getFeature(featureId)
-        var r = Request(s, d, devIdx, 0x00, 0, (byte)(featureId >> 8), (byte)(featureId & 0xFF));
+        var r = Request(s, d, devIdx, 0x00, 0, out answered, (byte)(featureId >> 8), (byte)(featureId & 0xFF));
         return r?[4];
     }
 
-    private static byte[]? Request(HidStream s, HidDevice d, byte devIdx, byte featureIndex, byte function, params byte[] args)
+    /// <summary>Sends one HID++ 2.0 request. <paramref name="answered"/> is false when nothing replied
+    /// at all (timeout), true for a reply or an error reply.</summary>
+    private static byte[]? Request(HidStream s, HidDevice d, byte devIdx, byte featureIndex, byte function,
+        out bool answered, params byte[] args)
     {
+        answered = false;
         var buf = new byte[20];
         buf[0] = LongReport;
         buf[1] = devIdx;
@@ -336,11 +359,11 @@ public sealed class LogitechHidppProvider : IBatteryProvider
             if (rx[1] != devIdx) continue;
 
             // HID++ 2.0 error: [0x11, dev, 0xFF, featIdx, fn|swid, err]
-            if (rx[2] == 0xFF && rx[3] == featureIndex && rx[4] == buf[3]) return null;
+            if (rx[2] == 0xFF && rx[3] == featureIndex && rx[4] == buf[3]) { answered = true; return null; }
             // HID++ 1.0 error (e.g. device not paired/off): [0x10, dev, 0x8F, ...]
-            if (rx[2] == 0x8F && rx[3] == featureIndex) return null;
+            if (rx[2] == 0x8F && rx[3] == featureIndex) { answered = true; return null; }
 
-            if (rx[0] == LongReport && rx[2] == featureIndex && rx[3] == buf[3]) return rx;
+            if (rx[0] == LongReport && rx[2] == featureIndex && rx[3] == buf[3]) { answered = true; return rx; }
         }
         return null;
     }

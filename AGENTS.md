@@ -27,7 +27,7 @@ Platform: Windows 11, single user. Stack: **C# / .NET 10 / WPF** (+ WinForms onl
 - Other connected devices show up by themselves (`Providers/DeviceDiscovery.cs`):
   - paired Bluetooth devices that are connected: % from the Windows battery property if it has one, otherwise connection only ("Bluetooth");
   - external USB input devices (dongle or cable): HID collections whose instance id starts `HID\VID_`, whose parent is a `USB\` device (drops G HUB's virtual keyboard), and whose container is not the computer's own `{00000000-0000-0000-FFFF-FFFFFFFFFFFF}` (drops the laptop's ITE keyboard etc). Only keyboard / mouse / joystick / gamepad / consumer-control usages; a consumer-control-only device is shown as audio (USB microphones and speakers, e.g. the owner's Thronmax MDrill One Pro mic, which Windows lists under Audio). One row per device container, named by Windows' container name, detail "Dongle / cable", no battery (`NoBattery`).
-  - Never twice: configured devices are skipped by name and by USB VID/PID (`usbMatch`, the Logitech receiver PIDs); XInput "IG_" collections are left to the gamepad provider; Bluetooth classic + LE sides and USB collections are deduplicated by address, container and name.
+  - Never twice: configured devices are skipped by exact name (plus the paired names their providers matched, `BluetoothProvider.ClaimedNames`, so a "Keychron K6 Pro" is not swallowed by a configured "Keychron K6") and by USB VID/PID (`usbMatch`, the Logitech receiver PIDs); XInput "IG_" collections are left to a gamepad entry that has no `usbMatch`; Bluetooth classic + LE sides and USB collections are deduplicated by address, container and name.
   - Read-only: it never connects, disconnects or pairs, and sends nothing to a device.
 - Hide / unhide: the tray menu lists every connected device (✓ = shown on the widget); clicking a row toggles it and keeps the menu open. Hidden names are saved in `settings.json` `hiddenDevices`. A hidden device stays off the widget and the tooltip and gets no notices, but is still logged in history.csv.
 - Charging look: bar is green up to the level when charging started and blue for what was gained since, with a light sweeping left → right over the blue part.
@@ -69,11 +69,11 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 - `BatteryWidget.exe --dump` reads every device once, writes `dump.txt`, and exits (works while another instance runs). Use it to check providers without the UI.
 - `BatteryWidget.exe --demo` adds a fake charging row to preview the charging bar/animation.
 - `BatteryWidget.exe --hidden` starts in the tray.
-- `BatteryWidget.exe --states [g733|k6|fantech]` shows one fake row per state each provider can produce (no notices, no history), to check the rows look consistent. `StateProvider` in `Providers/DemoProvider.cs` must be kept in step with the providers' texts.
+- `BatteryWidget.exe --states [g733|k6|fantech|other]` shows one fake row per state each provider can produce (no notices, no history), to check the rows look consistent. `StateProvider` in `Providers/DemoProvider.cs` must be kept in step with the providers' texts.
 - `BatteryWidget.exe --menu-preview` opens the tray menu by itself after 4 s (stays 15 s) so it can be screenshotted.
 - Tray menu sizing: the drop-down's auto size ignores item sizes, so `TrayIcon.SizeItems()` sets every item and the menu size by hand (DPI-scaled). Without that, the right side (check marks) gets cut off.
 - Single instance: a second launch signals the first (named event `BatteryWidget.ShowWidget`) to show the widget, then exits.
-- Runtime files (next to the exe, or `%APPDATA%\BatteryWidget` if that folder is not writable): `settings.json` (topmost, hidden, position), `history.csv` (every reading; use it to verify accuracy over time; rows older than 30 days are pruned at start and every 6 h, no more history.old.csv), `error.log` (capped at 1 MB: trimmed to the newest ~500 KB), `last-logitechg733.txt` (last on-battery %), `dump.txt`.
+- Runtime files (next to the exe, or `%APPDATA%\BatteryWidget` if that folder is not writable): `settings.json` (topmost, hidden, position, hiddenDevices; written to a .tmp file first, then moved), `history.csv` (every reading of a device that has battery data; connection-only devices are not logged; use it to verify accuracy over time; rows older than 30 days are pruned at start and every 6 h, no more history.old.csv), `error.log` (capped at 1 MB: trimmed to the newest ~500 KB), `last-logitechg733.txt` (last on-battery %), `dump.txt`.
 - No automated tests. Verify by `--dump`, screenshots, and `history.csv`.
 - Note for agents running inside a sandboxed shell: registry (HKCU) and `%APPDATA%` writes may be virtualized. Run `install.ps1` or registry changes from the owner's real terminal.
 
@@ -83,6 +83,9 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 - Immediate refresh (debounced 1.5 s, then once more after 4 s) on `DBT_DEVICEARRIVAL` / `DBT_DEVICEREMOVECOMPLETE` for all device interface classes. `DBT_DEVNODES_CHANGED` is deliberately ignored (Windows sends it every ~30 s).
 - Logitech receiver listener: background readers on the receiver's HID++ collections; HID++ 1.0 connection notices (0x41) or HID++ 2.0 events (swid 0) trigger a refresh, at most every 15 s. Not yet confirmed with a real headset on/off.
 - Overlapping refresh requests are queued (`_pending`), never run in parallel.
+- Every read (each configured provider, and discovery) goes through `Core/ReadGuard.cs`: 10 s limit; a read still running is waited on again instead of starting a second one (providers keep state and must never run twice at once); a timeout or exception is written to error.log and the last good result is used (else the device is treated as not connected). Do not call providers directly from new code.
+- The Logitech listener stops all its readers together when one ends (receiver unplugged) and swallows the expected unplug errors, so nothing piles up and error.log stays quiet.
+- The Logitech read skips a device index as soon as its first request gets no reply at all, and tries the index that answered last time first, so a read with the headset off stays well under the 10 s limit.
 
 ## Device details and findings
 
@@ -112,7 +115,7 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 
 ### Fantech gamepad
 
-- Dongle mode: enumerates as a **wired Xbox 360 controller (045E:028E)**. XInput reports `BATTERY_TYPE_WIRED`, and Windows.Gaming.Input returns a fake "full" report for non-wireless controllers. That fake 100% was a past bug: wired/dongle controllers are now skipped in WGI and shown as "Dongle / cable". The dongle and the USB cable both enumerate as 045E:028E with bus description "Controller" and port-based instance ids, so they cannot be told apart yet (not tested with the cable).
+- Dongle mode: enumerates as a **wired Xbox 360 controller (045E:028E)**. XInput reports `BATTERY_TYPE_WIRED`, and Windows.Gaming.Input returns a fake "full" report for non-wireless controllers. That fake 100% was a past bug: wired/dongle controllers are now skipped in WGI and shown as "Dongle / cable". With `usbMatch` set (`VID_045E&PID_028E`), the dongle is detected by its own USB id instead of "the first XInput controller", so another controller is not shown under the Fantech name and can be found by discovery instead (a genuine wired Xbox 360 pad has the same id and would still count as the Fantech). Without `usbMatch` the first XInput controller is used and discovery leaves XInput ("IG_") collections alone. The dongle and the USB cable both enumerate as 045E:028E with bus description "Controller" and port-based instance ids, so they cannot be told apart yet (not tested with the cable).
 - Bluetooth mode: "Fantech EOS PRO V2S", VID 1949 PID 0402 (Fire TV-style HID). Descriptor has only buttons/axes (report id 7) and consumer keys (id 2): no battery usage, no feature/output reports, GET_REPORT fails (error 87), no Windows battery property. Shown as just "Bluetooth".
 - It also has a BLE side (same name, its own BLE address) with only vendor GATT services (d7f010e0-660d-46e9-96c3-19c4148bdab5: write/notify; 0xFF12: FF13 write, FF14 notify, FF15 read = 00000000). No Battery Service (0x180F); passive notify listen for 25 s got nothing. Sending unknown commands to the write characteristics was deliberately not tried (could change settings or firmware state). No Fantech PC/phone app exists for this pad.
 - The other Fantech device on this PC, "HELIOS NEO UX3V2S" (B6A4:40A0), is a mouse and is **not** in the widget.
@@ -128,7 +131,7 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 { "refreshSeconds": 60, "lowBatteryPercent": 20, "devices": [
   { "name": "Logitech G733", "type": "logitech-hidpp", "icon": "headset", "vendorId": "046D", "productIds": ["0AFF","0AFE","0AB5"], "chargeMinutes": 150 },
   { "name": "Keychron K6", "type": "bluetooth", "icon": "keyboard", "bluetoothName": "Keychron K6", "usbMatch": "VID_05AC&PID_024F", "stepped": false },
-  { "name": "Fantech WGP15V2S", "type": "gamepad", "icon": "gamepad", "nameContains": "", "bluetoothName": "Fantech EOS PRO" } ] }
+  { "name": "Fantech WGP15V2S", "type": "gamepad", "icon": "gamepad", "nameContains": "", "bluetoothName": "Fantech EOS PRO", "usbMatch": "VID_045E&PID_028E" } ] }
 ```
 
 `chargeMinutes` is optional (default 150). Icons: headset, keyboard, gamepad, mouse, audio, mic, device.

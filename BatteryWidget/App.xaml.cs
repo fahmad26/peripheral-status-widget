@@ -185,13 +185,26 @@ public partial class App : Application
         _ = RefreshAsync();
     }
 
-    /// <summary>Configured devices, then any other connected Bluetooth or USB device (found automatically).</summary>
+    private readonly Dictionary<IBatteryProvider, ReadGuard<DeviceStatus>> _guards = new();
+    private ReadGuard<IReadOnlyList<DeviceStatus>>? _discoveryGuard;
+    private static readonly TimeSpan ReadLimit = TimeSpan.FromSeconds(10);
+
+    /// <summary>Configured devices, then any other connected Bluetooth or USB device (found automatically).
+    /// Every read has a time limit and never runs twice at once, so one stuck read can't stop the widget.</summary>
     private async Task<DeviceStatus[]> ReadAllAsync()
     {
-        var configured = await Task.WhenAll(_providers.Select(SafeRead));
+        var configured = await Task.WhenAll(_providers.Select(p =>
+        {
+            if (!_guards.TryGetValue(p, out var g))
+                _guards[p] = g = new ReadGuard<DeviceStatus>(p.Name, p.ReadAsync, ReadLimit);
+            return g.ReadAsync(() => new DeviceStatus { Name = p.Name, Detail = "No answer" });
+        }));
         if (_previewOnly || _discovery == null) return configured;
-        try { return configured.Concat(await _discovery.ReadAsync()).ToArray(); }
-        catch (Exception ex) { LogError(ex); return configured; }
+
+        var discovery = _discovery;
+        _discoveryGuard ??= new ReadGuard<IReadOnlyList<DeviceStatus>>("Device discovery", discovery.ReadAsync, ReadLimit);
+        var found = await _discoveryGuard.ReadAsync(() => Array.Empty<DeviceStatus>());
+        return configured.Concat(found).ToArray();
     }
 
     private void OnDevicesChanged()
@@ -257,7 +270,8 @@ public partial class App : Application
             using var w = new StreamWriter(HistoryPath, append: true);
             if (header) w.WriteLine("time,device,connected,percent,level,charging,detail");
             var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
-            foreach (var r in results)
+            // Devices that send no battery data (connection only) would just repeat the same line.
+            foreach (var r in results.Where(r => !r.NoBattery))
                 w.WriteLine($"{now},{Csv(r.Name)},{r.Connected},{r.Percent?.ToString() ?? ""},{Csv(r.LevelText ?? "")},{r.Charging},{Csv(r.Detail)}");
         }
         catch
@@ -296,8 +310,12 @@ public partial class App : Application
 
     private static string Csv(string s) => s.Contains(",") || s.Contains("\"") ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;
 
+    private static readonly object ErrorLogLock = new();
+
     internal static void LogError(Exception ex)
     {
+        // Called from the UI thread and from the finalizer thread (unobserved task exceptions).
+        lock (ErrorLogLock)
         try
         {
             // Size cap: past 1 MB, keep only the newest half.
@@ -312,21 +330,6 @@ public partial class App : Application
             File.AppendAllText(ErrorLogPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {ex}\n\n");
         }
         catch { }
-    }
-
-    private static async Task<DeviceStatus> SafeRead(IBatteryProvider p)
-    {
-        try
-        {
-            var t = p.ReadAsync();
-            var done = await Task.WhenAny(t, Task.Delay(10000));
-            if (done == t) return await t;
-            return new DeviceStatus { Name = p.Name, Detail = "Timeout" };
-        }
-        catch (Exception ex)
-        {
-            return new DeviceStatus { Name = p.Name, Detail = "Error: " + ex.Message };
-        }
     }
 
     /// <summary>Low battery and fully charged notices, once per event.</summary>
@@ -409,7 +412,10 @@ public partial class App : Application
     {
         try
         {
-            File.WriteAllText(SettingsPath, JsonSerializer.Serialize(_settings, JsonCtx.Default.UserSettings));
+            // Write a temp file first, so a crash or power cut mid-write can't leave a broken settings.json.
+            var tmp = SettingsPath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(_settings, JsonCtx.Default.UserSettings));
+            File.Move(tmp, SettingsPath, overwrite: true);
         }
         catch
         {

@@ -44,7 +44,7 @@ public sealed class BluetoothProvider : IBatteryProvider
 
     public async Task<DeviceStatus> ReadAsync()
     {
-        bool usb = await IsUsbPresentAsync();
+        bool usb = await IsUsbPresentAsync(_cfg.UsbMatch);
         var (btConnected, addr) = await FindBluetoothAsync();
         int? pct = null;
         bool reliable = true;
@@ -53,7 +53,8 @@ public sealed class BluetoothProvider : IBatteryProvider
             pct = addr != null ? await ReadBatteryPropertyAsync(addr) : null;
             if (pct == null)
             {
-                // The HID Battery Strength value is not trusted yet: the K6 has only ever sent 100.
+                // The keyboard's own value: only measured when it (re)connects, so not "reliable"
+                // (it never triggers "Fully charged").
                 pct = await Task.Run(ReadHidBatteryStrength);
                 reliable = false;
             }
@@ -91,10 +92,9 @@ public sealed class BluetoothProvider : IBatteryProvider
                 Name = _cfg.Name, Icon = _cfg.Icon, Connected = true,
                 Percent = stepped ? null : pct, ApproxLevel = stepped ? pct : null,
                 PercentReliable = reliable,
-                LevelText = band ?? (pct == null ? "N/A" : null),
-                Detail = pct == null ? "Bluetooth · device doesn't report %"
-                    : stepped ? "Bluetooth" + levelNote
-                    : "Bluetooth",
+                LevelText = band,
+                NoBattery = pct == null, // no value at all: show the connection only, like other devices
+                Detail = stepped ? "Bluetooth" + levelNote : "Bluetooth",
             };
         }
 
@@ -122,12 +122,14 @@ public sealed class BluetoothProvider : IBatteryProvider
     // Same bands as Keychron's own battery indicator (green > 70%, blue 30-70%, red < 30%).
     private static string BandRange(int pct) => pct >= 70 ? "above 70%" : pct >= 30 ? "30–70%" : "below 30%";
 
-    private async Task<bool> IsUsbPresentAsync()
+    /// <summary>True when a USB device whose instance id contains <paramref name="usbMatch"/>
+    /// (e.g. "VID_05AC&amp;PID_024F") is plugged in right now.</summary>
+    internal static async Task<bool> IsUsbPresentAsync(string? usbMatch)
     {
-        if (string.IsNullOrWhiteSpace(_cfg.UsbMatch)) return false;
+        if (string.IsNullOrWhiteSpace(usbMatch)) return false;
         try
         {
-            var aqs = $"System.Devices.DeviceInstanceId:~~\"{_cfg.UsbMatch}\"";
+            var aqs = $"System.Devices.DeviceInstanceId:~~\"{usbMatch}\"";
             var list = await DeviceInformation.FindAllAsync(aqs, new[] { PresentKey }, DeviceInformationKind.Device);
             return list.Any(d =>
                 d.Id.StartsWith("USB\\", StringComparison.OrdinalIgnoreCase) &&
@@ -145,7 +147,7 @@ public sealed class BluetoothProvider : IBatteryProvider
         try
         {
             var classic = await DeviceInformation.FindAllAsync(BluetoothDevice.GetDeviceSelectorFromPairingState(true));
-            var info = classic.FirstOrDefault(i => i.Name.Contains(name, StringComparison.OrdinalIgnoreCase));
+            var info = Pick(classic, name);
             if (info != null)
             {
                 using var dev = await BluetoothDevice.FromIdAsync(info.Id);
@@ -154,7 +156,7 @@ public sealed class BluetoothProvider : IBatteryProvider
             }
 
             var le = await DeviceInformation.FindAllAsync(BluetoothLEDevice.GetDeviceSelectorFromPairingState(true));
-            info = le.FirstOrDefault(i => i.Name.Contains(name, StringComparison.OrdinalIgnoreCase));
+            info = Pick(le, name);
             if (info != null)
             {
                 using var dev = await BluetoothLEDevice.FromIdAsync(info.Id);
@@ -167,6 +169,20 @@ public sealed class BluetoothProvider : IBatteryProvider
             // Bluetooth off or radio missing
         }
         return (false, null);
+    }
+
+    /// <summary>Names of paired devices that a configured device has claimed, so discovery skips
+    /// exactly those (and not, say, a "Keychron K6 Pro" next to a configured "Keychron K6").</summary>
+    internal static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> ClaimedNames =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The exact name first, then the first name that contains it.</summary>
+    private static DeviceInformation? Pick(DeviceInformationCollection list, string name)
+    {
+        var info = list.FirstOrDefault(i => i.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                ?? list.FirstOrDefault(i => i.Name.Contains(name, StringComparison.OrdinalIgnoreCase));
+        if (info != null) ClaimedNames[info.Name] = 0;
+        return info;
     }
 
     internal static async Task<int?> ReadBatteryPropertyAsync(string address)

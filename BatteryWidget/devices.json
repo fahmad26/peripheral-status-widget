@@ -23,7 +23,8 @@
       "type": "gamepad",
       "icon": "gamepad",
       "nameContains": "",
-      "bluetoothName": "Fantech EOS PRO"
+      "bluetoothName": "Fantech EOS PRO",
+      "usbMatch": "VID_045E&PID_028E"
     }
   ]
 }

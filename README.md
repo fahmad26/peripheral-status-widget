@@ -53,7 +53,7 @@ Edit `App\devices.json` and restart the widget. Types:
 
 - `logitech-hidpp`: `vendorId`, `productIds` (receiver PIDs, hex), optional `chargeMinutes`.
 - `bluetooth`: `bluetoothName` (part of the name in Windows), `usbMatch` (e.g. `VID_05AC&PID_024F`) for cable detection, `stepped` (`true` shows High / Medium / Low instead of a %).
-- `gamepad`: `nameContains` (empty = first gamepad found), optional `bluetoothName`.
+- `gamepad`: `nameContains` (empty = first gamepad found), optional `bluetoothName`, optional `usbMatch` (the dongle's USB id, e.g. `VID_045E&PID_028E`; without it the first XInput controller is used).
 
 `icon`: `headset`, `keyboard`, `gamepad`, `mouse`, `audio`, `mic`, or `device`.
 
@@ -62,7 +62,7 @@ Edit `App\devices.json` and restart the widget. Types:
 Next to the exe (or in `%APPDATA%\BatteryWidget` if that folder is not writable). Nothing is sent anywhere.
 
 - `settings.json`: widget position, always-on-top, hidden.
-- `history.csv`: every reading, kept for the last 30 days.
+- `history.csv`: every battery reading, kept for the last 30 days (devices without battery data are not logged).
 - `error.log`: errors only, capped at 1 MB.
 - `last-*.txt`: last known % per device, so "was X%" survives restarts.
 
@@ -71,7 +71,7 @@ Next to the exe (or in `%APPDATA%\BatteryWidget` if that folder is not writable)
 - `--hidden`: start in the tray.
 - `--dump`: read every device once, write `dump.txt`, and exit (works while the widget is running).
 - `--demo`: add a fake charging row.
-- `--states [g733|k6|fantech]`: show every possible state of each device as fake rows, to check the look.
+- `--states [g733|k6|fantech|other]`: show every possible state of each device as fake rows, to check the look.
 - `--menu-preview`: open the tray menu by itself, for screenshots.
 
 See `AGENTS.md` for the technical details and findings behind each device.

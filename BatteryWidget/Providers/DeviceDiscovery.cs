@@ -25,7 +25,7 @@ public sealed class DeviceDiscovery
 
     private readonly string[] _knownNames;
     private readonly HashSet<string> _knownUsb = new(StringComparer.OrdinalIgnoreCase); // "VID_xxxx&PID_xxxx"
-    private readonly bool _hasGamepadProvider;
+    private readonly bool _xinputTaken;
 
     public DeviceDiscovery(IEnumerable<DeviceConfig> configured)
     {
@@ -43,11 +43,14 @@ public sealed class DeviceDiscovery
             if (c.Type == "logitech-hidpp")
                 foreach (var pid in c.ProductIds) _knownUsb.Add($"VID_{c.VendorId}&PID_{pid}");
         }
-        _hasGamepadProvider = list.Any(c => c.Type == "gamepad");
+        // A gamepad entry without a USB id takes the first XInput controller, so leave those to it.
+        _xinputTaken = list.Any(c => c.Type == "gamepad" && string.IsNullOrWhiteSpace(c.UsbMatch));
     }
 
+    // Exact names only: the configured names, and the paired devices the configured providers matched.
     private bool IsKnown(string name) =>
-        _knownNames.Any(k => name.Contains(k, StringComparison.OrdinalIgnoreCase));
+        _knownNames.Any(k => name.Equals(k, StringComparison.OrdinalIgnoreCase))
+        || BluetoothProvider.ClaimedNames.ContainsKey(name);
 
     public async Task<IReadOnlyList<DeviceStatus>> ReadAsync()
     {
@@ -121,8 +124,8 @@ public sealed class DeviceDiscovery
                 if (cont.Length == 0 || cont.Trim('{', '}').Equals(InternalContainer.Trim('{', '}'), StringComparison.OrdinalIgnoreCase)) continue;
                 var vp = Regex.Match(inst, @"VID_[0-9A-F]{4}&PID_[0-9A-F]{4}", RegexOptions.IgnoreCase).Value;
                 if (_knownUsb.Contains(vp)) continue;
-                // XInput controllers ("IG_" collections) are shown by the gamepad provider.
-                if (_hasGamepadProvider && inst.Contains("&IG_", StringComparison.OrdinalIgnoreCase)) continue;
+                // XInput controllers ("IG_" collections) may be taken by a gamepad entry.
+                if (_xinputTaken && inst.Contains("&IG_", StringComparison.OrdinalIgnoreCase)) continue;
 
                 ushort page = i.Properties.TryGetValue(PageKey, out var pg) && pg is ushort p1 ? p1 : (ushort)0;
                 ushort usage = i.Properties.TryGetValue(UsageKey, out var us) && us is ushort u1 ? u1 : (ushort)0;
