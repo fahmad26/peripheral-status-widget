@@ -1,6 +1,6 @@
 # Peripheral Status
 
-Version 1.1
+Version 1.1.1
 
 A small Windows 11 widget in the bottom-right corner of the desktop that shows the battery and connection of your wireless devices, with an icon in the system tray.
 
@@ -42,9 +42,17 @@ The widget checks GitHub for a newer release once a day (an anonymous request to
 
 ## Releasing a new version (for the maintainer)
 
+Version numbers follow [Semantic Versioning](https://semver.org/), MAJOR.MINOR.PATCH:
+
+- **PATCH** (1.1.0 → 1.1.1): fixes and small tweaks that change nothing about how you use it.
+- **MINOR** (1.1.x → 1.2.0): new features, still working with your existing `devices.json` and settings.
+- **MAJOR** (1.x → 2.0.0): changes that need you to redo something, such as a new `devices.json` format.
+
+Each part is a plain number, so 1.1.10 comes after 1.1.9. A trailing `.0` is left off in tags and names (v1.1 = 1.1.0).
+
 1. Raise `<Version>` in `BatteryWidget/BatteryWidget.csproj` (and the "Version" line at the top of this file), commit and push.
-2. Run `.\release.ps1`. It builds `dist\PeripheralStatus-vX.Y.zip` and refuses to if the exe contains a local path or user name.
-3. Tag and publish it: `git tag -a vX.Y -m "Peripheral Status X.Y"`, `git push origin vX.Y`, then `gh release create vX.Y dist\PeripheralStatus-vX.Y.zip --verify-tag --title "Peripheral Status vX.Y"` (or on GitHub: Releases → **Draft a new release**, attach the zip, **Publish release**).
+2. Run `.\release.ps1`. It builds `dist\PeripheralStatus-vX.Y.Z.zip` and refuses to if the exe contains a local path or user name.
+3. Tag and publish it: `git tag -a vX.Y.Z -m "Peripheral Status X.Y.Z"`, `git push origin vX.Y.Z`, then `gh release create vX.Y.Z dist\PeripheralStatus-vX.Y.Z.zip --verify-tag --title "Peripheral Status vX.Y.Z"` (or on GitHub: Releases → **Draft a new release**, attach the zip, **Publish release**).
 
 Widgets already installed pick it up within a day.
 
