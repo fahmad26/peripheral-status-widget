@@ -132,7 +132,10 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <TextBlock x:Name="Updated" Foreground="#66FFFFFF" FontSize="10" Margin="0,4,0,0" Text="Loading…" />
+            <Grid Margin="0,4,0,0">
+                <TextBlock x:Name="Updated" Foreground="#66FFFFFF" FontSize="10" Text="Loading…" />
+                <TextBlock x:Name="VersionText" Foreground="#44FFFFFF" FontSize="10" HorizontalAlignment="Right" />
+            </Grid>
         </StackPanel>
     </Border>
 </Window>

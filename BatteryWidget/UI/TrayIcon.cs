@@ -80,6 +80,7 @@ public sealed class TrayIcon : IDisposable
         _menu.Items.Add(_autostart);
 
         _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add(new ToolStripMenuItem("Battery Widget " + App.VersionText) { Enabled = false });
         _menu.Items.Add(Action("Exit", () => ExitRequested?.Invoke()));
 
         _menu.Opening += (_, _) => BuildDynamicPart();

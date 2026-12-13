@@ -30,6 +30,16 @@ public partial class App : Application
     private const string ShowSignalName = "BatteryWidget.ShowWidget";
 
     public static string BaseDir => AppContext.BaseDirectory;
+
+    /// <summary>"v1.0" from the project's Version (patch number shown only when it isn't 0).</summary>
+    public static string VersionText
+    {
+        get
+        {
+            var v = typeof(App).Assembly.GetName().Version ?? new Version(1, 0);
+            return v.Build > 0 ? $"v{v.Major}.{v.Minor}.{v.Build}" : $"v{v.Major}.{v.Minor}";
+        }
+    }
     private static string ConfigPath => Path.Combine(BaseDir, "devices.json");
 
     // Settings and logs live next to the exe when that folder is writable (easy to find),

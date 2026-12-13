@@ -32,6 +32,10 @@ Platform: Windows 11, single user. Stack: **C# / .NET 10 / WPF** (+ WinForms onl
 - Hide / unhide: the tray menu lists every connected device (✓ = shown on the widget); clicking a row toggles it and keeps the menu open. Hidden names are saved in `settings.json` `hiddenDevices`. A hidden device stays off the widget and the tooltip and gets no notices, but is still logged in history.csv.
 - Charging look: bar is green up to the level when charging started and blue for what was gained since, with a light sweeping left → right over the blue part.
 
+## Version
+
+- Current: **1.0** (git tag `v1.0`). The only place to change it is `<Version>` in `BatteryWidget.csproj`; the widget footer (bottom right, "v1.0") and the tray menu ("Battery Widget v1.0", gray, above Exit) read it from the assembly (`App.VersionText`). Bump it, update README, and tag `vX.Y` when releasing a change.
+
 ## Layout
 
 ```

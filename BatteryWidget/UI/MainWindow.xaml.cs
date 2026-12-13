@@ -21,6 +21,7 @@ public partial class MainWindow : Window
     {
         _settings = settings;
         InitializeComponent();
+        VersionText.Text = App.VersionText;
         Topmost = settings.Topmost;
 
         // Rows come and go as devices (dis)connect; PlaceWindow keeps the bottom edge fixed.

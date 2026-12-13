@@ -1,5 +1,7 @@
 # Battery Widget
 
+Version 1.0
+
 A small Windows 11 widget in the bottom-right corner of the desktop that shows the battery and connection of your wireless devices, with an icon in the system tray.
 
 Built for a Logitech G733 headset, a Keychron K6 keyboard and a Fantech gamepad, but devices are configured in `devices.json`.
