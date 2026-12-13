@@ -1,0 +1,14 @@
+# Build output
+bin/
+obj/
+App/
+*.user
+.vs/
+
+# Runtime data (personal readings, logs, settings)
+history.csv
+history.old.csv
+error.log
+dump.txt
+settings.json
+last-*.txt

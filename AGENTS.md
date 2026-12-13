@@ -1,0 +1,138 @@
+# AGENTS.md: Battery Widget
+
+Context for any AI agent (or human) changing this project. Read this before editing.
+
+## What it is
+
+A small Windows desktop widget (bottom-right corner, always-on-top, minimizes to the system tray) showing the battery level and charging status of the owner's wireless devices:
+
+| Device | Connection used | What can be read |
+|---|---|---|
+| Logitech G733 headset | Lightspeed USB receiver, VID 046D PID **0AFE** | Voltage + flags over HID++ → % (G HUB curve), charging, fully charged |
+| Keychron K6 keyboard | Bluetooth classic (VID 05AC PID 024F, it imitates an Apple keyboard) and/or USB cable | Bluetooth HID "Battery Strength" value → shown as % (only refreshed when the keyboard reconnects). Cable → "Wired" with a charging bar from the last Bluetooth % |
+| Fantech gamepad ("WGP15V2S", pairs over Bluetooth as "Fantech EOS PRO V2S") | 2.4 GHz dongle or Bluetooth | **No battery data in any mode** → row shows only the connection ("Dongle / cable" or "Bluetooth"), no value, no bar (`NoBattery`) |
+
+Platform: Windows 11, single user. Stack: **C# / .NET 10 / WPF** (+ WinForms only for `NotifyIcon`), NuGet `HidSharp` 2.1.0, WinRT APIs via `net10.0-windows10.0.19041.0`.
+
+## Owner preferences (keep these)
+
+- **Widget UI text is in English.** The owner chats in Indonesian, but the UI stays English.
+- Owner wants honest values: never show a made-up %. A device that sends no battery data shows only how it is connected (owner's request for the Fantech), not "N/A".
+- G733 numbers should match Logitech G HUB as closely as possible.
+- Auto-start at sign-in is ON. Start Menu shortcut "Battery Widget" exists.
+- Tray icon = the app icon (not a dynamic status icon). Status is in the tray tooltip and in the right-click menu.
+- Tray right-click menu is styled like the Claude desktop app's tray menu: dark (#2B2B2B), rounded corners (Windows 11 DWM), roomy rows, no check boxes (toggles show a drawn check mark on the right). Order: Show/Hide widget, Refresh now, Reset widget position | gray info rows (one per device + "Updated X min ago") | Always on top, Start with Windows | Exit.
+- Row text rules (keep consistent): value = % (or "~X%" estimate, "Wired" for K6 on cable, empty for a device with no battery data, "—" when not connected). Detail = connection only ("Wireless", "Bluetooth", "Dongle / cable"), or "Charging · was X%" (K6: "Charging · was X% on BT"), "Fully charged · was X%", or why it is not connected. No mV or other technical text. The bar has the same length on every row (spans the text and value columns); fully charged = plain green.
+- Charging look: bar is green up to the level when charging started and blue for what was gained since, with a light sweeping left → right over the blue part.
+
+## Layout
+
+```
+AGENTS.md            this file
+README.md            user-facing usage
+.gitignore           keeps App/, bin/, obj/ and runtime data (history, logs, settings) out of git
+install.ps1          sets auto-start (HKCU Run "BatteryWidget"), creates Start Menu shortcut, starts the app
+App/                 published build that actually runs (BatteryWidget.exe + devices.json + runtime data files); not in git, build it
+BatteryWidget/       source
+  BatteryWidget.csproj
+  devices.json       device list (copied to App/ on publish)
+  App.xaml(.cs)      startup, single instance, timers, refresh loop, notifications, history/error logs
+  Core/Models.cs     DeviceStatus, DeviceConfig, AppConfig, UserSettings, JSON source-gen context
+  Core/DeviceChangeWatcher.cs   WM_DEVICECHANGE (arrival/removal only) → refresh
+  Providers/LogitechHidppProvider.cs   HID++ 2.0 reader + receiver event listener
+  Providers/LogitechBatteryModel.cs    voltage → % using G HUB's power model file
+  Providers/BluetoothProvider.cs       BT connection, Windows battery property, HID Battery Strength, USB cable
+  Providers/GamepadProvider.cs         Windows.Gaming.Input → XInput → Bluetooth fallback
+  Providers/DemoProvider.cs            fake charging row for `--demo`, StateProvider for `--states`
+  UI/MainWindow.xaml(.cs)   the widget (dark card, rows, bars, shimmer animation, drag to move)
+  UI/DeviceRow.cs           view model per row (value text, bar segments, colors)
+  UI/TrayIcon.cs            NotifyIcon, dark custom-rendered menu (DarkMenuRenderer), tooltip, balloons, "Start with Windows"
+  Assets/app.ico, app-256.png, make-icon.ps1   app icon (regenerate with the script)
+```
+
+## Build, run, test
+
+```powershell
+cd BatteryWidget
+dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ..\App
+```
+
+- The running exe locks `App\BatteryWidget.exe`: stop it first (`Get-Process BatteryWidget | Stop-Process`), publish, start it again.
+- `BatteryWidget.exe --dump` reads every device once, writes `dump.txt`, and exits (works while another instance runs). Use it to check providers without the UI.
+- `BatteryWidget.exe --demo` adds a fake charging row to preview the charging bar/animation.
+- `BatteryWidget.exe --hidden` starts in the tray.
+- `BatteryWidget.exe --states [g733|k6|fantech]` shows one fake row per state each provider can produce (no notices, no history), to check the rows look consistent. `StateProvider` in `Providers/DemoProvider.cs` must be kept in step with the providers' texts.
+- `BatteryWidget.exe --menu-preview` opens the tray menu by itself after 4 s (stays 15 s) so it can be screenshotted.
+- Tray menu sizing: the drop-down's auto size ignores item sizes, so `TrayIcon.SizeItems()` sets every item and the menu size by hand (DPI-scaled). Without that, the right side (check marks) gets cut off.
+- Single instance: a second launch signals the first (named event `BatteryWidget.ShowWidget`) to show the widget, then exits.
+- Runtime files (next to the exe, or `%APPDATA%\BatteryWidget` if that folder is not writable): `settings.json` (topmost, hidden, position), `history.csv` (every reading; use it to verify accuracy over time; rows older than 30 days are pruned at start and every 6 h, no more history.old.csv), `error.log` (capped at 1 MB: trimmed to the newest ~500 KB), `last-logitechg733.txt` (last on-battery %), `dump.txt`.
+- No automated tests. Verify by `--dump`, screenshots, and `history.csv`.
+- Note for agents running inside a sandboxed shell: registry (HKCU) and `%APPDATA%` writes may be virtualized. Run `install.ps1` or registry changes from the owner's real terminal.
+
+## Refresh model
+
+- Timer every `refreshSeconds` (60) from `devices.json`.
+- Immediate refresh (debounced 1.5 s, then once more after 4 s) on `DBT_DEVICEARRIVAL` / `DBT_DEVICEREMOVECOMPLETE` for all device interface classes. `DBT_DEVNODES_CHANGED` is deliberately ignored (Windows sends it every ~30 s).
+- Logitech receiver listener: background readers on the receiver's HID++ collections; HID++ 1.0 connection notices (0x41) or HID++ 2.0 events (swid 0) trigger a refresh, at most every 15 s. Not yet confirmed with a real headset on/off.
+- Overlapping refresh requests are queued (`_pending`), never run in parallel.
+
+## Device details and findings
+
+### Logitech G733 (HID++ 2.0)
+
+- Long report 0x11, 20 bytes, device index 0xFF (also tries 1-3). Our software id is 0x0D (G HUB uses 0x0A) so replies can be told apart.
+- Feature lookup through root (index 0, fn 0) for 0x1004 Unified Battery, 0x1000 Battery Status, then 0x1F20 ADC Measurement. **The G733 only has 0x1F20** (feature index 8 on this unit).
+- 0x1F20 fn 0 reply: bytes 4-5 = millivolts (big endian), byte 6 = flags. Verified on this headset:
+  - bit0 = reading valid
+  - bit1 = on USB power (charging)
+  - bit2 = **charge complete** (seen as flags 0x07 exactly when G HUB showed 100% on the cable)
+- **Voltage → %**: G HUB ships a power model per device: `C:\ProgramData\LGHUB\depots\<n>\g733_0afe\battery_0afe.xml`. Its `<discharge>` table is time, voltage (V), energy used (mWh), and % left = 1 − used/total (total ≈ 3122 mWh). ≥ 3.871 V = 100%. `LogitechBatteryModel` loads `battery_<pid>.xml` at runtime from the G HUB depots and falls back to a built-in copy of the G733 table. **Do not go back to a generic Li-ion curve**: it showed 67% at 3.903 V while G HUB showed 100%.
+- The curve is very flat (about 1% per mV), so the provider averages the last 3 readings and, while on battery, does not let the % go back up (noise).
+- **Charging %**: the voltage is useless while charging (G HUB's own `<charging>` table sits at ~3.99 V from 7% to 100%). The estimate is time-based: start % (last on-battery %) + elapsed / `chargeMinutes` (default 150, **a guess, not yet calibrated against G HUB**). Never decreases, capped at 99. 100% only from the charge-complete flag.
+- The last on-battery % is saved to `last-logitechg733.txt` so "charging from X%" survives restarts.
+
+### Keychron K6 (Bluetooth HID)
+
+- Windows has no battery property (`{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2`) for it.
+- Its BT HID collection `col04` declares Input report **id 3, usage 0x00060020 (Generic Device Controls: Battery Strength)**, 8 bits, 0-100. Read with `HidD_GetInputReport` (open with access 0).
+- The keyboard answers GET_REPORT with whatever report it has cached (ids 0x2C, 0x17 appear), so retry until `buf[0] == 3`.
+- It reported 100 for a long time, then 99 on 2026-12-12 after a cable charge, so it does move. The owner asked to see the % over Bluetooth, so `"stepped": false` now: the widget shows the raw % with detail just "Bluetooth" (owner found a longer note unnecessary). `"stepped": true` would show **High (≥70) / Medium (30-69) / Low (<30)** instead. Marked `PercentReliable = false`, so it never triggers "Fully charged".
+- Over the USB cable the K6 exposes **no** battery usage at all (checked every collection; there is only a vendor collection FFFF0001 and a 65-byte feature report, likely the firmware updater: do not poke). Cable mode (owner's design): value text "Wired", detail "Charging · was X% on BT" (just "Charging" with an all-blue bar when no Bluetooth % is known yet), bar green up to the last Bluetooth % and animated blue from there to 100% (`ChargeStartLevel` = last %, `ApproxLevel` = 100, `PercentReliable = false`). The last Bluetooth % is saved to `last-keychronk6.txt` whenever the K6 is on Bluetooth without the cable. Community QMK for the K6 disables Bluetooth, so firmware is not a route to a real %.
+- **The K6 only computes the battery value when it (re)connects over Bluetooth**, e.g. after waking from its auto-sleep. GET_REPORT returns that same value until the next reconnect; a 2-minute passive listen got no spontaneous reports. history.csv 2026-12-12: 97 → (reconnects) 79 → 78 → 64. **Do not try to force a reconnect.** Tested once with the owner's OK (2026-12-12): `BluetoothSetServiceState` (HID service off, then on) works without admin, but the K6 did not reconnect by itself and Windows **dropped the pairing** (remembered/authenticated = false, no services); the owner had to re-pair. Disabling the devnode needs admin and also drops typing. If a read fails while connected, the last saved value is shown instead of "N/A".
+- USB present (`USB\VID_05AC&PID_024F` with `System.Devices.Present`) → wired look (see above).
+- Keychron says Macs can't read the keyboard's battery % and its Fn+B check is "inaccurate": treat the value with suspicion. `history.csv` is there to confirm whether it ever drops.
+
+### Fantech gamepad
+
+- Dongle mode: enumerates as a **wired Xbox 360 controller (045E:028E)**. XInput reports `BATTERY_TYPE_WIRED`, and Windows.Gaming.Input returns a fake "full" report for non-wireless controllers. That fake 100% was a past bug: wired/dongle controllers are now skipped in WGI and shown as "Dongle / cable". The dongle and the USB cable both enumerate as 045E:028E with bus description "Controller" and port-based instance ids, so they cannot be told apart yet (not tested with the cable).
+- Bluetooth mode: "Fantech EOS PRO V2S", VID 1949 PID 0402 (Fire TV-style HID). Descriptor has only buttons/axes (report id 7) and consumer keys (id 2): no battery usage, no feature/output reports, GET_REPORT fails (error 87), no Windows battery property. Shown as just "Bluetooth".
+- It also has a BLE side (same name, its own BLE address) with only vendor GATT services (d7f010e0-660d-46e9-96c3-19c4148bdab5: write/notify; 0xFF12: FF13 write, FF14 notify, FF15 read = 00000000). No Battery Service (0x180F); passive notify listen for 25 s got nothing. Sending unknown commands to the write characteristics was deliberately not tried (could change settings or firmware state). No Fantech PC/phone app exists for this pad.
+- The other Fantech device on this PC, "HELIOS NEO UX3V2S" (B6A4:40A0), is a mouse and is **not** in the widget.
+
+## Notifications (App.Notify)
+
+- "Low battery": % or coarse level ≤ `lowBatteryPercent` (20) while not charging. Once per event, re-armed after charging or rising 5 points above the threshold.
+- "Fully charged": `Full` flag, or 100% while charging (only if `PercentReliable`), or charging stopped by itself at ≥95%. Once per charge. (Restarting the app while a device is full shows it once more.)
+
+## devices.json
+
+```json
+{ "refreshSeconds": 60, "lowBatteryPercent": 20, "devices": [
+  { "name": "Logitech G733", "type": "logitech-hidpp", "icon": "headset", "vendorId": "046D", "productIds": ["0AFF","0AFE","0AB5"], "chargeMinutes": 150 },
+  { "name": "Keychron K6", "type": "bluetooth", "icon": "keyboard", "bluetoothName": "Keychron K6", "usbMatch": "VID_05AC&PID_024F", "stepped": false },
+  { "name": "Fantech WGP15V2S", "type": "gamepad", "icon": "gamepad", "nameContains": "", "bluetoothName": "Fantech EOS PRO" } ] }
+```
+
+`chargeMinutes` is optional (default 150). Icons: headset, keyboard, gamepad, mouse, device.
+
+## Known gaps / ideas
+
+- Calibrate `chargeMinutes` against G HUB during a real charge.
+- Confirm the receiver listener catches headset on/off.
+- Persist "fully charged already notified" so restarts don't repeat the notice.
+- `history.csv` is UTF-8 without BOM (Excel may show "·" wrongly).
+- Fantech dongle vs USB cable cannot be told apart yet (both show "Dongle / cable").
+
+## Git
+
+- Repo: https://github.com/fahmad26/widget_wireless_devices (public). Never commit `App/`, `bin/`, `obj/` or runtime data: they hold the owner's readings and local paths. Keep device MAC addresses out of committed files.

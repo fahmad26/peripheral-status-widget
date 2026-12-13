@@ -1,0 +1,74 @@
+﻿# Battery Widget
+
+A small Windows 11 widget in the bottom-right corner of the desktop that shows the battery and connection of your wireless devices, with an icon in the system tray.
+
+Built for a Logitech G733 headset, a Keychron K6 keyboard and a Fantech gamepad, but devices are configured in `devices.json`.
+
+## Installing
+
+1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download) (or the .NET 10 Desktop Runtime plus the SDK to build).
+2. Build it into `App\`:
+
+   ```powershell
+   cd BatteryWidget
+   dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ..\App
+   ```
+
+3. Run `install.ps1` from a normal (non-admin) PowerShell window. It turns on "Start with Windows", adds a "Battery Widget" Start Menu shortcut and starts the widget:
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+   ```
+
+## Using it
+
+- **—** button on the widget: hide it to the system tray. **⟳** refreshes now.
+- Left-click the tray icon: show / hide the widget.
+- Right-click the tray icon: a dark menu with Show/Hide widget, Refresh now, Reset widget position, each device's current status, "Always on top", "Start with Windows", and Exit.
+- Drag the widget to move it; the position is remembered.
+- Opening the exe again while it runs brings the widget back.
+- Status refreshes every 60 seconds (`refreshSeconds` in `devices.json`), and right away when a device is plugged in, unplugged, or (dis)connects over Bluetooth.
+- Notifications: "Low battery" at `lowBatteryPercent` (default 20%), and "Fully charged" when a charging device reaches 100%. Each fires once per event.
+
+### What a row shows
+
+- **Value**: the battery % (`~70%` when it is an estimate), `Wired` for the K6 on its cable, nothing for a device that sends no battery data, `—` when not connected.
+- **Detail**: how it is connected (`Wireless`, `Bluetooth`, `Dongle / cable`), or `Charging · was 40%`, `Fully charged · was 40%`, or why it is not connected.
+- **Bar**: green/amber/red by level. While charging, green up to the level when charging started and blue (with a moving light) for the part gained since. Fully charged is plain green.
+
+## How each device is read
+
+| Device | Method | What it shows |
+|---|---|---|
+| Logitech G733 | HID++ 2.0 through the Lightspeed receiver | The headset only reports voltage; it is turned into % with G HUB's own battery model (`battery_<pid>.xml` in `C:\ProgramData\LGHUB\depots`, with a built-in copy of the G733 curve if G HUB is not installed). While charging the % is estimated by time (`chargeMinutes`, default 150); 100% comes from the headset's "charge complete" flag. |
+| Keychron K6 | Bluetooth HID "Battery Strength" report (Windows receives it but does not show it), plus USB cable detection | % over Bluetooth. The keyboard only measures it when it (re)connects, for example after waking from sleep, so the value stays the same in between. On the cable it shows `Wired` with a charging bar from the last Bluetooth %. |
+| Fantech gamepad | Windows.Gaming.Input, XInput, Bluetooth | The gamepad sends no battery data on the dongle or over Bluetooth, so the row only shows how it is connected. |
+
+## Configuring devices
+
+Edit `App\devices.json` and restart the widget. Types:
+
+- `logitech-hidpp`: `vendorId`, `productIds` (receiver PIDs, hex), optional `chargeMinutes`.
+- `bluetooth`: `bluetoothName` (part of the name in Windows), `usbMatch` (e.g. `VID_05AC&PID_024F`) for cable detection, `stepped` (`true` shows High / Medium / Low instead of a %).
+- `gamepad`: `nameContains` (empty = first gamepad found), optional `bluetoothName`.
+
+`icon`: `headset`, `keyboard`, `gamepad`, `mouse`, or `device`.
+
+## Data kept on disk
+
+Next to the exe (or in `%APPDATA%\BatteryWidget` if that folder is not writable). Nothing is sent anywhere.
+
+- `settings.json`: widget position, always-on-top, hidden.
+- `history.csv`: every reading, kept for the last 30 days.
+- `error.log`: errors only, capped at 1 MB.
+- `last-*.txt`: last known % per device, so "was X%" survives restarts.
+
+## Command-line options
+
+- `--hidden`: start in the tray.
+- `--dump`: read every device once, write `dump.txt`, and exit (works while the widget is running).
+- `--demo`: add a fake charging row.
+- `--states [g733|k6|fantech]`: show every possible state of each device as fake rows, to check the look.
+- `--menu-preview`: open the tray menu by itself, for screenshots.
+
+See `AGENTS.md` for the technical details and findings behind each device.

@@ -1,0 +1,29 @@
+{
+  "refreshSeconds": 60,
+  "lowBatteryPercent": 20,
+  "devices": [
+    {
+      "name": "Logitech G733",
+      "type": "logitech-hidpp",
+      "icon": "headset",
+      "vendorId": "046D",
+      "productIds": [ "0AFF", "0AFE", "0AB5" ],
+      "chargeMinutes": 150
+    },
+    {
+      "name": "Keychron K6",
+      "type": "bluetooth",
+      "icon": "keyboard",
+      "bluetoothName": "Keychron K6",
+      "usbMatch": "VID_05AC&PID_024F",
+      "stepped": false
+    },
+    {
+      "name": "Fantech WGP15V2S",
+      "type": "gamepad",
+      "icon": "gamepad",
+      "nameContains": "",
+      "bluetoothName": "Fantech EOS PRO"
+    }
+  ]
+}

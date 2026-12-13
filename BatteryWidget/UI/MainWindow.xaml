@@ -1,0 +1,134 @@
+﻿<Window x:Class="BatteryWidget.UI.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Battery Widget"
+        Width="300" SizeToContent="Height"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
+        FontFamily="Segoe UI Variable Text, Segoe UI"
+        UseLayoutRounding="True">
+
+    <Window.Resources>
+        <Style x:Key="HeaderButton" TargetType="Button">
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Foreground" Value="#B3FFFFFF" />
+            <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bg" Background="Transparent" CornerRadius="6">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bg" Property="Background" Value="#22FFFFFF" />
+                                <Setter Property="Foreground" Value="White" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border Margin="8" CornerRadius="12" Background="#F01C1C1F" BorderBrush="#2EFFFFFF" BorderThickness="1"
+            MouseLeftButtonDown="OnDrag">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.45" Color="Black" />
+        </Border.Effect>
+
+        <StackPanel Margin="14,10,14,12">
+            <!-- Header -->
+            <Grid Margin="0,0,0,6">
+                <TextBlock Text="Device battery" Foreground="#CCFFFFFF" FontSize="12" FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Style="{StaticResource HeaderButton}" Content="&#xE72C;" ToolTip="Refresh" Click="OnRefresh" />
+                    <Button Style="{StaticResource HeaderButton}" Content="&#xE921;" ToolTip="Hide to system tray" Click="OnHide" />
+                </StackPanel>
+            </Grid>
+
+            <!-- Device rows -->
+            <ItemsControl x:Name="Rows">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="0,7" Opacity="{Binding RowOpacity}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="34" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <Border Grid.RowSpan="2" Width="28" Height="28" CornerRadius="8" Background="#1FFFFFFF" VerticalAlignment="Top">
+                                <TextBlock Text="{Binding IconGlyph}" FontFamily="{StaticResource IconFont}" FontSize="14"
+                                           Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+
+                            <StackPanel Grid.Column="1" Margin="6,0,8,0">
+                                <TextBlock Text="{Binding Name}" Foreground="White" FontSize="13" FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Detail}" Foreground="#99FFFFFF" FontSize="11" Margin="0,1,0,5"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail}" />
+                            </StackPanel>
+
+                            <!-- same length on every row: spans the text and value columns -->
+                            <Grid Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="6,0,0,0" Height="6" Visibility="{Binding BarVisibility}">
+                                    <Border CornerRadius="3" Background="#26FFFFFF" />
+                                    <!-- green: level before charging, blue: gained while charging -->
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="{Binding BaseWidth}" />
+                                            <ColumnDefinition Width="{Binding GainWidth}" />
+                                            <ColumnDefinition Width="{Binding RestWidth}" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" CornerRadius="{Binding BaseCorner}" Background="{Binding BarBrush}" />
+                                        <Border Grid.Column="1" CornerRadius="{Binding GainCorner}" Background="{Binding GainBrush}" />
+                                        <!-- charging shimmer: a soft light sweeping left to right over the blue part -->
+                                        <Border Grid.Column="1" CornerRadius="{Binding GainCorner}" ClipToBounds="True"
+                                                Visibility="{Binding ShimmerVisibility}">
+                                            <Border.Background>
+                                                <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                                    <LinearGradientBrush.RelativeTransform>
+                                                        <TranslateTransform X="-1" />
+                                                    </LinearGradientBrush.RelativeTransform>
+                                                    <GradientStop Color="#00FFFFFF" Offset="0.2" />
+                                                    <GradientStop Color="#CCFFFFFF" Offset="0.5" />
+                                                    <GradientStop Color="#00FFFFFF" Offset="0.8" />
+                                                </LinearGradientBrush>
+                                            </Border.Background>
+                                            <Border.Triggers>
+                                                <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                                                    <BeginStoryboard>
+                                                        <Storyboard RepeatBehavior="Forever">
+                                                            <DoubleAnimation Storyboard.TargetProperty="(Border.Background).(Brush.RelativeTransform).(TranslateTransform.X)"
+                                                                             From="-1" To="1" Duration="0:0:1.6" />
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </EventTrigger>
+                                            </Border.Triggers>
+                                        </Border>
+                                    </Grid>
+                                </Grid>
+
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
+                                <TextBlock Text="&#xE945;" FontFamily="{StaticResource IconFont}" FontSize="12"
+                                           Foreground="#F5D33B" VerticalAlignment="Center" Margin="0,2,4,0"
+                                           Visibility="{Binding ChargingVisibility}" ToolTip="Charging" />
+                                <TextBlock Text="{Binding ValueText}" Foreground="White" FontSize="15" FontWeight="SemiBold" />
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <TextBlock x:Name="Updated" Foreground="#66FFFFFF" FontSize="10" Margin="0,4,0,0" Text="Loading…" />
+        </StackPanel>
+    </Border>
+</Window>

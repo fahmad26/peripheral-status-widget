@@ -1,0 +1,344 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+using BatteryWidget.Core;
+using Microsoft.Win32;
+
+namespace BatteryWidget.UI;
+
+/// <summary>
+/// System tray icon (the app icon) with a dark, rounded right-click menu:
+/// actions, then gray info rows (each device's level and the last update time), toggles, Exit.
+/// </summary>
+public sealed class TrayIcon : IDisposable
+{
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string RunName = "BatteryWidget";
+
+    private readonly NotifyIcon _icon;
+    private readonly ContextMenuStrip _menu;
+    private readonly ToolStripMenuItem _toggle;
+    private readonly ToolStripMenuItem _topmost;
+    private readonly ToolStripMenuItem _autostart;
+    private readonly ToolStripSeparator _infoStart;
+    private readonly List<ToolStripItem> _infoItems = new();
+
+    private IReadOnlyCollection<DeviceStatus> _last = Array.Empty<DeviceStatus>();
+    private DateTime? _updatedAt;
+
+    public event Action? ToggleRequested;
+    public event Action? RefreshRequested;
+    public event Action<bool>? TopmostChanged;
+    public event Action? ResetPositionRequested;
+    public event Action? ExitRequested;
+
+    /// <summary>Lets the menu say "Show widget" or "Hide widget".</summary>
+    public Func<bool>? IsWidgetVisible { get; set; }
+
+    public TrayIcon()
+    {
+        _menu = new ContextMenuStrip
+        {
+            ShowImageMargin = false,
+            ShowCheckMargin = false,
+            DropShadowEnabled = false, // the square GDI shadow looks wrong around rounded corners
+            Renderer = new DarkMenuRenderer(),
+            Font = new Font("Segoe UI", 10f),
+            BackColor = DarkMenuRenderer.Back,
+            ForeColor = DarkMenuRenderer.Text,
+        };
+
+        _toggle = Action("Show widget", () => ToggleRequested?.Invoke());
+        _menu.Items.Add(_toggle);
+        _menu.Items.Add(Action("Refresh now", () => RefreshRequested?.Invoke()));
+        _menu.Items.Add(Action("Reset widget position", () => ResetPositionRequested?.Invoke()));
+
+        _infoStart = new ToolStripSeparator();
+        _menu.Items.Add(_infoStart);
+        // Info rows go here (built each time the menu opens).
+        _menu.Items.Add(new ToolStripSeparator());
+
+        _topmost = Action("Always on top", () => { });
+        _topmost.CheckOnClick = true;
+        _topmost.CheckedChanged += (_, _) => TopmostChanged?.Invoke(_topmost.Checked);
+        _menu.Items.Add(_topmost);
+
+        _autostart = Action("Start with Windows", () => { });
+        _autostart.CheckOnClick = true;
+        _autostart.Checked = IsAutostart();
+        _autostart.CheckedChanged += (_, _) => SetAutostart(_autostart.Checked);
+        _menu.Items.Add(_autostart);
+
+        _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add(Action("Exit", () => ExitRequested?.Invoke()));
+
+        _menu.Opening += (_, _) => BuildDynamicPart();
+        _menu.HandleCreated += (_, _) => StyleWindow(_menu.Handle);
+
+        _icon = new NotifyIcon
+        {
+            Text = "Battery Widget",
+            ContextMenuStrip = _menu,
+            Visible = true,
+        };
+        _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ToggleRequested?.Invoke(); };
+        SetAppIcon();
+    }
+
+    public void SetTopmostChecked(bool on) => _topmost.Checked = on;
+
+    public void Update(IReadOnlyCollection<DeviceStatus> statuses)
+    {
+        _last = statuses;
+        _updatedAt = DateTime.Now;
+
+        // Status also lives in the tooltip; the icon itself stays the app icon.
+        var parts = statuses.Select(s => $"{Short(s.Name)} {Value(s)}{(s.Charging ? "⚡" : "")}");
+        var text = string.Join("\n", parts);
+        _icon.Text = text.Length > 127 ? text[..127] : text;
+
+        if (_menu.Visible) BuildDynamicPart();
+    }
+
+    public void ShowBalloon(string title, string text, bool warning)
+        => _icon.ShowBalloonTip(5000, title, text, warning ? ToolTipIcon.Warning : ToolTipIcon.Info);
+
+    /// <summary>Opens the menu above the bottom-right corner (for `--menu-preview` screenshots).</summary>
+    public void ShowMenuPreview()
+    {
+        var wa = Screen.PrimaryScreen!.WorkingArea;
+        _menu.AutoClose = false; // no tray click activated us, so it would close at once
+        _menu.Show(new Point(wa.Right - 16, wa.Bottom - 8), ToolStripDropDownDirection.AboveLeft);
+        var close = new System.Windows.Forms.Timer { Interval = 15000 };
+        close.Tick += (_, _) => { close.Dispose(); _menu.Close(); _menu.AutoClose = true; };
+        close.Start();
+    }
+
+    // ---- menu content ----
+
+    private void BuildDynamicPart()
+    {
+        _toggle.Text = IsWidgetVisible?.Invoke() == true ? "Hide widget" : "Show widget";
+
+        _menu.SuspendLayout();
+        foreach (var old in _infoItems) { _menu.Items.Remove(old); old.Dispose(); }
+        _infoItems.Clear();
+
+        var rows = _last.Count == 0
+            ? new List<string> { "Reading devices…" }
+            : _last.Select(InfoLine).ToList();
+        rows.Add(UpdatedText());
+
+        int at = _menu.Items.IndexOf(_infoStart) + 1;
+        foreach (var row in rows)
+        {
+            var item = new ToolStripMenuItem(row) { Enabled = false };
+            _menu.Items.Insert(at++, item);
+            _infoItems.Add(item);
+        }
+
+        SizeItems();
+        _menu.ResumeLayout();
+    }
+
+    private static string InfoLine(DeviceStatus s)
+    {
+        var line = $"{s.Name} · {Value(s)}";
+        if (s.Full) line += " · fully charged";
+        else if (s.Charging && s.LevelText != "Charging") line += " · charging";
+        return line;
+    }
+
+    private static string Value(DeviceStatus s)
+        => s.NoBattery && s.Connected ? s.Detail
+        : s.Percent is int p ? $"{p}%" : s.LevelText ?? (s.Connected ? "N/A" : "Not connected");
+
+    private string UpdatedText()
+    {
+        if (_updatedAt is not DateTime t) return "Not updated yet";
+        var mins = (int)(DateTime.Now - t).TotalMinutes;
+        return mins < 1 ? "Updated just now" : mins == 1 ? "Updated 1 min ago" : $"Updated {mins} min ago";
+    }
+
+    /// <summary>Fixed row height and one width for all rows, so the layout is predictable.</summary>
+    private void SizeItems()
+    {
+        int S(int px) => (int)Math.Round(px * _menu.DeviceDpi / 96.0);
+
+        _menu.Padding = new Padding(S(5), S(6), S(5), S(6));
+        int textW = _menu.Items.OfType<ToolStripMenuItem>()
+            .Max(i => TextRenderer.MeasureText(i.Text, _menu.Font, Size.Empty, TextFormatFlags.NoPrefix).Width);
+        int width = Math.Max(S(250), textW + DarkMenuRenderer.TextLeft(_menu) + S(56));
+
+        int height = 0;
+        foreach (ToolStripItem item in _menu.Items)
+        {
+            item.AutoSize = false;
+            item.Margin = Padding.Empty;
+            item.Size = new Size(width, item is ToolStripSeparator ? S(11) : S(29));
+            height += item.Height;
+        }
+
+        // The drop-down's own auto size ignores the item sizes above, so size it by hand.
+        _menu.AutoSize = false;
+        _menu.Size = new Size(width + _menu.Padding.Horizontal, height + _menu.Padding.Vertical);
+    }
+
+    private static ToolStripMenuItem Action(string text, Action onClick)
+    {
+        var item = new ToolStripMenuItem(text);
+        item.Click += (_, _) => onClick();
+        return item;
+    }
+
+    private static string Short(string name)
+    {
+        var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return words.Length > 1 ? words[^1] : name;
+    }
+
+    // ---- window look (Windows 11: rounded corners, dark border) ----
+
+    private static bool IsWindows11 => Environment.OSVersion.Version.Build >= 22000;
+
+    private static void StyleWindow(IntPtr hwnd)
+    {
+        if (!IsWindows11) return;
+        int round = 2;          // DWMWCP_ROUND
+        DwmSetWindowAttribute(hwnd, 33, ref round, sizeof(int));   // DWMWA_WINDOW_CORNER_PREFERENCE
+        int dark = 1;
+        DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));    // DWMWA_USE_IMMERSIVE_DARK_MODE
+        int border = 0x00474747; // COLORREF (BGR)
+        DwmSetWindowAttribute(hwnd, 34, ref border, sizeof(int));  // DWMWA_BORDER_COLOR
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    /// <summary>Paints the menu like the Claude tray menu: dark, roomy rows, gray info text, no check boxes.</summary>
+    private sealed class DarkMenuRenderer : ToolStripRenderer
+    {
+        public static readonly Color Back = Color.FromArgb(0x2B, 0x2B, 0x2B);
+        public static readonly Color Text = Color.FromArgb(0xF3, 0xF3, 0xF3);
+        private static readonly Color Muted = Color.FromArgb(0x9E, 0x9E, 0x9E);
+        private static readonly Color Hover = Color.FromArgb(0x3D, 0x3D, 0x3D);
+        private static readonly Color Line = Color.FromArgb(0x48, 0x48, 0x48);
+
+        private static int S(ToolStrip ts, int px) => (int)Math.Round(px * ts.DeviceDpi / 96.0);
+        public static int TextLeft(ToolStrip ts) => S(ts, 18);
+
+        protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
+            => e.Graphics.Clear(Back);
+
+        protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+        {
+            if (IsWindows11) return; // DWM draws a rounded border
+            using var pen = new Pen(Line);
+            var r = e.AffectedBounds;
+            e.Graphics.DrawRectangle(pen, r.X, r.Y, r.Width - 1, r.Height - 1);
+        }
+
+        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+        {
+            var ts = e.ToolStrip!;
+            if (e.Item.Selected && e.Item.Enabled) FillHover(e.Graphics, ts, e.Item);
+            if (e.Item is ToolStripMenuItem { Checked: true }) DrawCheck(e.Graphics, ts, e.Item);
+        }
+
+        private static void FillHover(Graphics g, ToolStrip ts, ToolStripItem item)
+        {
+            var r = new Rectangle(S(ts, 1), S(ts, 1), item.Width - S(ts, 2), item.Height - S(ts, 2));
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using var path = RoundRect(r, S(ts, 5));
+            using var brush = new SolidBrush(Hover);
+            g.FillPath(brush, path);
+        }
+
+        protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+        {
+            var ts = e.ToolStrip!;
+            int y = e.Item.Height / 2;
+            using var pen = new Pen(Line);
+            e.Graphics.DrawLine(pen, S(ts, 4), y, e.Item.Width - S(ts, 4), y);
+        }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            var ts = e.ToolStrip!;
+            var item = e.Item;
+            int left = TextLeft(ts) - ts.Padding.Left;
+            var rect = new Rectangle(left, 0, item.Width - left - S(ts, 40), item.Height);
+            TextRenderer.DrawText(e.Graphics, item.Text, item.Font, rect, item.Enabled ? Text : Muted,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis |
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+        }
+
+        private static void DrawCheck(Graphics g, ToolStrip ts, ToolStripItem item)
+        {
+            // A drawn check mark on the right (no check box), like a Windows 11 menu.
+            float size = S(ts, 11);
+            float x = item.Width - S(ts, 20) - size, y = (item.Height - size) / 2f;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using var pen = new Pen(Text, Math.Max(1.5f, S(ts, 15) / 10f))
+                { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+            g.DrawLines(pen, new[]
+            {
+                new PointF(x, y + size * 0.55f),
+                new PointF(x + size * 0.36f, y + size * 0.9f),
+                new PointF(x + size, y + size * 0.12f),
+            });
+        }
+
+        // No check boxes, images or arrows.
+        protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e) { }
+        protected override void OnRenderImageMargin(ToolStripRenderEventArgs e) { }
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e) { }
+
+        private static GraphicsPath RoundRect(Rectangle r, int radius)
+        {
+            int d = radius * 2;
+            var p = new GraphicsPath();
+            p.AddArc(r.X, r.Y, d, d, 180, 90);
+            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
+        }
+    }
+
+    // ---- icon and auto-start ----
+
+    /// <summary>The app icon (same as the exe and Start menu), at the tray's size.</summary>
+    private void SetAppIcon()
+    {
+        using var stream = typeof(TrayIcon).Assembly.GetManifestResourceStream("BatteryWidget.app.ico");
+        _icon.Icon = stream != null
+            ? new Icon(stream, SystemInformation.SmallIconSize)
+            : Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
+    }
+
+    private static bool IsAutostart()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+        return key?.GetValue(RunName) != null;
+    }
+
+    private static void SetAutostart(bool on)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(RunKey);
+        if (on) key.SetValue(RunName, $"\"{Environment.ProcessPath}\"");
+        else key.DeleteValue(RunName, false);
+    }
+
+    public void Dispose()
+    {
+        _icon.Visible = false;
+        _icon.Dispose();
+        _menu.Dispose();
+    }
+}
