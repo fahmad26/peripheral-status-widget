@@ -1,6 +1,6 @@
 # Builds a release zip for GitHub Releases: dist\PeripheralStatus-v<version>.zip
 # holding PeripheralStatus.exe, devices.json, install.ps1 and README.md.
-# Then: GitHub -> Releases -> "Draft a new release", tag v<version>, attach the zip, publish.
+# Then: git tag -a v<version>, push the tag, and gh release create v<version> <zip> --verify-tag (see README).
 # Installed widgets see it within a day ("Update available" in the tray menu).
 
 $ErrorActionPreference = 'Stop'
