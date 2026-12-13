@@ -8,7 +8,27 @@ Built for a Logitech G733 headset, a Keychron K6 keyboard and a Fantech gamepad,
 
 ## Installing
 
-1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download) (or the .NET 10 Desktop Runtime plus the SDK to build).
+1. Install the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64) if you don't have it.
+2. Download `BatteryWidget-vX.Y.zip` from the [latest release](https://github.com/fahmad26/widget_wireless_devices/releases/latest) and unzip it into a folder that will stay put, for example `%LOCALAPPDATA%\BatteryWidget`.
+3. Right-click `install.ps1` → **Run with PowerShell** (or run the command below in that folder). It turns on "Start with Windows", adds a "Battery Widget" Start Menu shortcut and starts the widget:
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+   ```
+
+4. Edit `devices.json` for your own devices (see below). Devices that aren't listed still show up when they connect over Bluetooth or USB.
+
+## Updating
+
+The widget checks GitHub for a newer release once a day (an anonymous request to the public GitHub API; nothing about you or your devices is sent). When there is one, a notice appears once and the tray menu shows **Update available: vX.Y**; click it to open the download page. Then:
+
+1. Right-click the tray icon → **Exit**.
+2. Download the new zip and copy `BatteryWidget.exe` over the old one. Keep your own `devices.json`; your settings, history and hidden devices are in other files and stay as they are.
+3. Start the widget again (Start Menu → Battery Widget).
+
+## Building from source
+
+1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 2. Build it into `App\`:
 
    ```powershell
@@ -16,17 +36,21 @@ Built for a Logitech G733 headset, a Keychron K6 keyboard and a Fantech gamepad,
    dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ..\App
    ```
 
-3. Run `install.ps1` from a normal (non-admin) PowerShell window. It turns on "Start with Windows", adds a "Battery Widget" Start Menu shortcut and starts the widget:
+3. Run `install.ps1` as above.
 
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
-   ```
+## Releasing a new version (for the maintainer)
+
+1. Raise `<Version>` in `BatteryWidget/BatteryWidget.csproj` (and the "Version" line at the top of this file), commit and push.
+2. Run `.\release.ps1`. It builds `dist\BatteryWidget-vX.Y.zip` and refuses to if the exe contains a local path or user name.
+3. On GitHub: Releases → **Draft a new release**, tag `vX.Y`, attach the zip, **Publish release**.
+
+Widgets already installed pick it up within a day.
 
 ## Using it
 
 - **—** button on the widget: hide it to the system tray. **⟳** refreshes now.
 - Left-click the tray icon: show / hide the widget.
-- Right-click the tray icon: a dark menu with Show/Hide widget, Refresh now, Reset widget position, each device's current status, "Always on top", "Start with Windows", and Exit.
+- Right-click the tray icon: a dark menu with Show/Hide widget, Refresh now, Reset widget position, the connected devices (click one to show or hide it), "Always on top", "Start with Windows", "Update available" (only when there is one), the version, and Exit.
 - Only connected devices are shown; a device appears as soon as it connects and disappears when it disconnects.
 - Any other device you connect is added automatically: Bluetooth devices (with their battery % if Windows knows it) and keyboards, mice, game controllers, headsets and USB audio devices (such as a USB microphone) on a dongle or cable (connection only). Devices already in `devices.json` are never added twice.
 - To hide a device, right-click the tray icon and click its row (✓ = shown on the widget). A hidden device stays off the widget even when connected; click it again to show it.
@@ -75,5 +99,6 @@ Next to the exe (or in `%APPDATA%\BatteryWidget` if that folder is not writable)
 - `--demo`: add a fake charging row.
 - `--states [g733|k6|fantech|other]`: show every possible state of each device as fake rows, to check the look.
 - `--menu-preview`: open the tray menu by itself, for screenshots.
+- `--fake-update v9.9`: show the "Update available" row without asking GitHub, to check its look.
 
 See `AGENTS.md` for the technical details and findings behind each device.

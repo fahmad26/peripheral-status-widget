@@ -21,7 +21,7 @@ Platform: Windows 11, single user. Stack: **C# / .NET 10 / WPF** (+ WinForms onl
 - G733 numbers should match Logitech G HUB as closely as possible.
 - Auto-start at sign-in is ON. Start Menu shortcut "Battery Widget" exists.
 - Tray icon = the app icon (not a dynamic status icon). Status is in the tray tooltip and in the right-click menu.
-- Tray right-click menu is styled like the Claude desktop app's tray menu: dark (#2B2B2B), rounded corners (Windows 11 DWM), roomy rows, no check boxes (toggles show a drawn check mark on the right). Order: Show/Hide widget, Refresh now, Reset widget position | "Click a device to show or hide it", one clickable row per connected device with the name only (owner found the status too long there; ✓ = shown, hidden ones gray without ✓), "Updated X min ago" | Always on top, Start with Windows | Exit.
+- Tray right-click menu is styled like the Claude desktop app's tray menu: dark (#2B2B2B), rounded corners (Windows 11 DWM), roomy rows, no check boxes (toggles show a drawn check mark on the right). Order: Show/Hide widget, Refresh now, Reset widget position | "Click a device to show or hide it", one clickable row per connected device with the name only (owner found the status too long there; ✓ = shown, hidden ones gray without ✓), "Updated X min ago" | Always on top, Start with Windows | "Update available: vX.Y" (only when a newer release exists), gray "Battery Widget v1.0", Exit.
 - Row text rules (keep consistent): value = % (or "~X%" estimate, "Wired" for K6 on cable, empty for a device with no battery data, "—" when not connected). Detail = connection only ("Wireless", "Bluetooth", "Dongle / cable"), or "Charging · was X%" (K6: "Charging · was X% on BT"), "Fully charged · was X%", or why it is not connected. No mV or other technical text. The bar has the same length on every row (spans the text and value columns); fully charged = plain green.
 - Only connected devices get a row (widget, tray menu, tooltip); "No devices connected" when none. A dragged widget is anchored by its bottom edge (`settings.json` `bottom`), so it grows upward as rows appear.
 - Other connected devices show up by themselves (`Providers/DeviceDiscovery.cs`):
@@ -35,6 +35,8 @@ Platform: Windows 11, single user. Stack: **C# / .NET 10 / WPF** (+ WinForms onl
 ## Version
 
 - Current: **1.0** (git tag `v1.0`). The only place to change it is `<Version>` in `BatteryWidget.csproj`; the widget footer (bottom right, "v1.0") and the tray menu ("Battery Widget v1.0", gray, above Exit) read it from the assembly (`App.VersionText`). Bump it, update README, and tag `vX.Y` when releasing a change.
+- Releases: `release.ps1` builds `dist\BatteryWidget-vX.Y.zip` (exe, devices.json, install.ps1, README.md; `dist/` is git-ignored) and refuses if the exe contains the user name or the project folder name. Release builds are deterministic with `ContinuousIntegrationBuild` + embedded pdb, so source paths become `/_/...` (checked: no local path in the v1.0 exe). The zip is attached to a GitHub Release (no `gh` CLI on this PC: the owner uploads it on the web page).
+- Update check (`Core/UpdateChecker.cs`): one anonymous GET to `api.github.com/repos/fahmad26/widget_wireless_devices/releases/latest` 1 min after start, then every 24 h; generic User-Agent, no personal data. Drafts and pre-releases are ignored. A newer tag shows a notice once and the tray row "Update available: vX.Y" (opens the release page; only URLs on this repo are opened). Offline / 404 / rate limit = silently try again next day.
 
 ## Layout
 
@@ -42,7 +44,8 @@ Platform: Windows 11, single user. Stack: **C# / .NET 10 / WPF** (+ WinForms onl
 AGENTS.md            this file
 README.md            user-facing usage
 .gitignore           keeps App/, bin/, obj/ and runtime data (history, logs, settings) out of git
-install.ps1          sets auto-start (HKCU Run "BatteryWidget"), creates Start Menu shortcut, starts the app
+release.ps1          builds the GitHub release zip into dist\ (checks the exe holds no local paths)
+install.ps1          sets auto-start (HKCU Run "BatteryWidget"), creates Start Menu shortcut, starts the app; uses BatteryWidget.exe next to it (release zip) or in App\
 App/                 published build that actually runs (BatteryWidget.exe + devices.json + runtime data files); not in git, build it
 BatteryWidget/       source
   BatteryWidget.csproj
@@ -58,6 +61,8 @@ BatteryWidget/       source
   Providers/DemoProvider.cs            fake charging row for `--demo`, StateProvider for `--states`
   UI/MainWindow.xaml(.cs)   the widget (dark card, rows, bars, shimmer animation, drag to move)
   UI/DeviceRow.cs           view model per row (value text, bar segments, colors)
+  Core/ReadGuard.cs         time limit + no overlap for every read
+  Core/UpdateChecker.cs     GitHub latest-release check
   UI/TrayIcon.cs            NotifyIcon, dark custom-rendered menu (DarkMenuRenderer), tooltip, balloons, "Start with Windows"
   Assets/app.ico, app-256.png, make-icon.ps1   app icon (regenerate with the script)
 ```

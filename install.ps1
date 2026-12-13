@@ -4,7 +4,9 @@
 #   3. starts it now.
 # Undo: right-click the tray icon and untick "Start with Windows", and delete the Start menu shortcut.
 
-$exe = Join-Path $PSScriptRoot 'App\BatteryWidget.exe'
+# Next to this script (release zip), or in App\ (built from source).
+$exe = Join-Path $PSScriptRoot 'BatteryWidget.exe'
+if (-not (Test-Path $exe)) { $exe = Join-Path $PSScriptRoot 'App\BatteryWidget.exe' }
 if (-not (Test-Path $exe)) { Write-Error "Not found: $exe"; exit 1 }
 
 # 1. Auto-start at sign-in (same entry as the tray menu's "Start with Windows")

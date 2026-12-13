@@ -12,3 +12,6 @@ error.log
 dump.txt
 settings.json
 last-*.txt
+
+# Release builds
+dist/

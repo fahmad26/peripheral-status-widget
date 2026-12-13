@@ -41,6 +41,24 @@ public sealed class TrayIcon : IDisposable
     public Func<string, bool> IsDeviceHidden { get; set; } = _ => false;
 
     private bool _keepOpen;
+    private readonly ToolStripMenuItem _update;
+    private string? _updateUrl;
+
+    /// <summary>Shows "Update available: vX.Y" in the menu (and a notice once per version).</summary>
+    public void SetUpdate(string tag, string url, bool notify = true)
+    {
+        bool isNew = _update.Text != $"Update available: {tag}";
+        _update.Text = $"Update available: {tag}";
+        _update.Available = true;
+        _updateUrl = url;
+        if (isNew && notify) ShowBalloon("Update available", $"Battery Widget {tag} is out. Right-click the tray icon to download it.", warning: false);
+    }
+
+    private static void OpenUrl(string url)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch { }
+    }
 
     /// <summary>Lets the menu say "Show widget" or "Hide widget".</summary>
     public Func<bool>? IsWidgetVisible { get; set; }
@@ -80,6 +98,10 @@ public sealed class TrayIcon : IDisposable
         _menu.Items.Add(_autostart);
 
         _menu.Items.Add(new ToolStripSeparator());
+        // Shown only when a newer release exists on GitHub; opens its download page.
+        _update = Action("", () => { if (_updateUrl != null) OpenUrl(_updateUrl); });
+        _update.Available = false;
+        _menu.Items.Add(_update);
         _menu.Items.Add(new ToolStripMenuItem("Battery Widget " + App.VersionText) { Enabled = false });
         _menu.Items.Add(Action("Exit", () => ExitRequested?.Invoke()));
 
@@ -200,7 +222,7 @@ public sealed class TrayIcon : IDisposable
         int S(int px) => (int)Math.Round(px * _menu.DeviceDpi / 96.0);
 
         _menu.Padding = new Padding(S(5), S(6), S(5), S(6));
-        int textW = _menu.Items.OfType<ToolStripMenuItem>()
+        int textW = _menu.Items.OfType<ToolStripMenuItem>().Where(i => i.Available)
             .Max(i => TextRenderer.MeasureText(i.Text, _menu.Font, Size.Empty, TextFormatFlags.NoPrefix).Width);
         int width = Math.Max(S(250), textW + DarkMenuRenderer.TextLeft(_menu) + S(56));
 
@@ -210,7 +232,7 @@ public sealed class TrayIcon : IDisposable
             item.AutoSize = false;
             item.Margin = Padding.Empty;
             item.Size = new Size(width, item is ToolStripSeparator ? S(11) : S(29));
-            height += item.Height;
+            if (item.Available) height += item.Height; // the update row is there only when needed
         }
 
         // The drop-down's own auto size ignores the item sizes above, so size it by hand.

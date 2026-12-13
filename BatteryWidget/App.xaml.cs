@@ -175,6 +175,24 @@ public partial class App : Application
         }) { IsBackground = true, Name = "show-signal" }.Start();
 
         _ = RefreshAsync();
+
+        // Look for a newer release on GitHub a minute after start, then once a day.
+        _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        _updateTimer.Tick += async (_, _) => { _updateTimer.Interval = TimeSpan.FromHours(24); await CheckForUpdateAsync(); };
+        _updateTimer.Start();
+
+        // `--fake-update v9.9`: shows the "Update available" row without asking GitHub (to check its look).
+        int fakeAt = Array.IndexOf(e.Args, "--fake-update");
+        if (fakeAt >= 0) _tray.SetUpdate(fakeAt + 1 < e.Args.Length ? e.Args[fakeAt + 1] : "v9.9", UpdateChecker.RepoUrl + "/releases", notify: false);
+    }
+
+    private DispatcherTimer? _updateTimer;
+
+    private async Task CheckForUpdateAsync()
+    {
+        var current = typeof(App).Assembly.GetName().Version ?? new Version(1, 0);
+        var newer = await UpdateChecker.FindNewerAsync(current);
+        if (newer != null) _tray?.SetUpdate(newer.Tag, newer.Url);
     }
 
     private DeviceChangeWatcher? _deviceWatcher;
