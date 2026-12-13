@@ -9,7 +9,7 @@ Built for a Logitech G733 headset, a Keychron K6 keyboard and a Fantech gamepad,
 ## Installing
 
 1. Install the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64) if you don't have it.
-2. Download `BatteryWidget-vX.Y.zip` from the [latest release](https://github.com/fahmad26/widget_wireless_devices/releases/latest) and unzip it into a folder that will stay put, for example `%LOCALAPPDATA%\BatteryWidget`.
+2. Download `BatteryWidget-vX.Y.zip` from the [latest release](https://github.com/fahmad26/peripheral-status-widget/releases/latest) and unzip it into a folder that will stay put, for example `%LOCALAPPDATA%\BatteryWidget`.
 3. Right-click `install.ps1` → **Run with PowerShell** (or run the command below in that folder). It turns on "Start with Windows", adds a "Battery Widget" Start Menu shortcut and starts the widget:
 
    ```powershell

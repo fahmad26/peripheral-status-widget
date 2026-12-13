@@ -12,8 +12,8 @@ namespace BatteryWidget.Core;
 /// </summary>
 public static class UpdateChecker
 {
-    public const string RepoUrl = "https://github.com/fahmad26/widget_wireless_devices";
-    private const string LatestApi = "https://api.github.com/repos/fahmad26/widget_wireless_devices/releases/latest";
+    public const string RepoUrl = "https://github.com/fahmad26/peripheral-status-widget";
+    private const string LatestApi = "https://api.github.com/repos/fahmad26/peripheral-status-widget/releases/latest";
 
     public sealed record Release(Version Version, string Tag, string Url);
 

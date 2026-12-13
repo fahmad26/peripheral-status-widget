@@ -23,7 +23,7 @@ try {
 $bytes = [IO.File]::ReadAllBytes((Join-Path $out 'BatteryWidget.exe'))
 $text = [Text.Encoding]::ASCII.GetString($bytes) + [Text.Encoding]::Unicode.GetString($bytes)
 # (The public repository address is expected: the update check uses it.)
-$text = $text.Replace('github.com/fahmad26/widget_wireless_devices', '').Replace('repos/fahmad26/widget_wireless_devices', '')
+$text = $text.Replace('github.com/fahmad26/peripheral-status-widget', '').Replace('repos/fahmad26/peripheral-status-widget', '')
 foreach ($word in @($env:USERNAME, (Split-Path $root -Leaf), 'C:\Users\')) {
     if ($word -and $text.Contains($word)) { throw "Release exe contains '$word': not publishing it." }
 }
