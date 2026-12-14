@@ -15,7 +15,7 @@
     <AssemblyTitle>Peripheral Status</AssemblyTitle>
     <Description>Peripheral Status: battery and connection of your devices</Description>
     <!-- The one place for the version: shown in the widget footer and the tray menu. -->
-    <Version>1.1.1</Version>
+    <Version>1.1.2</Version>
   </PropertyGroup>
 
   <!-- Release builds hold no local paths (source and .pdb paths become "/_/..."), so the exe can be
