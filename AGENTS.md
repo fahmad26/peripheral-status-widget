@@ -90,7 +90,9 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 ## Refresh model
 
 - Timer every `refreshSeconds` (60) from `devices.json`.
-- Immediate refresh (debounced 1.5 s, then once more after 4 s) on `DBT_DEVICEARRIVAL` / `DBT_DEVICEREMOVECOMPLETE` for all device interface classes. `DBT_DEVNODES_CHANGED` is deliberately ignored (Windows sends it every ~30 s).
+- Immediate refresh on `DBT_DEVICEARRIVAL` / `DBT_DEVICEREMOVECOMPLETE` for all device interface classes: read after 0.3 s, then again 2.5 s and 5 s later (Bluetooth and the receiver need a few seconds; a full read takes < 1 s). A new event restarts the steps. `DBT_DEVNODES_CHANGED` is deliberately ignored (Windows sends it every ~30 s).
+- `Core/BluetoothConnectionWatcher.cs`: WinRT `DeviceWatcher` on paired Bluetooth classic + LE association endpoints, watching `System.Devices.Aep.IsConnected`. A paired device that (dis)connects often only flips that flag with no arrival message, which made the widget wait for the 60 s timer (owner noticed the delay). Restarts itself 30 s after an abort. Read-only.
+- `--log-events` writes each trigger and each refresh result with millisecond times to `events.log` (git-ignored), to measure delays.
 - Logitech receiver listener: background readers on the receiver's HID++ collections; HID++ 1.0 connection notices (0x41) or HID++ 2.0 events (swid 0) trigger a refresh, at most every 15 s. Not yet confirmed with a real headset on/off.
 - Overlapping refresh requests are queued (`_pending`), never run in parallel.
 - Every read (each configured provider, and discovery) goes through `Core/ReadGuard.cs`: 10 s limit; a read still running is waited on again instead of starting a second one (providers keep state and must never run twice at once); a timeout or exception is written to error.log and the last good result is used (else the device is treated as not connected). Do not call providers directly from new code.

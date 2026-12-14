@@ -167,14 +167,19 @@ public partial class App : Application
         _timer.Start();
 
         // Refresh right away when a device is plugged in, unplugged, or (dis)connects over Bluetooth.
+        _logEvents = e.Args.Contains("--log-events");
         _deviceWatcher = new DeviceChangeWatcher(_window);
-        _deviceWatcher.Changed += OnDevicesChanged;
+        _deviceWatcher.Changed += () => OnDevicesChanged("device arrived / removed");
+        // A paired Bluetooth device that (dis)connects often only flips its "connected" flag, with no
+        // arrival message, so watch that flag too.
+        _btWatcher = new BluetoothConnectionWatcher();
+        _btWatcher.Changed += (name, on) => Dispatcher.BeginInvoke(() => OnDevicesChanged($"Bluetooth {(on ? "connected" : "disconnected")}: {name}"));
 
         // The Logitech receiver sends no Windows device event when only the headset is switched
         // on or off, so listen to its own HID++ notifications too.
         foreach (var l in _providers.OfType<LogitechHidppProvider>())
         {
-            l.Changed += () => Dispatcher.BeginInvoke(OnDevicesChanged);
+            l.Changed += () => Dispatcher.BeginInvoke(() => OnDevicesChanged("Logitech receiver notice"));
             l.StartWatching();
         }
 
@@ -212,6 +217,16 @@ public partial class App : Application
     }
 
     private DeviceChangeWatcher? _deviceWatcher;
+    private BluetoothConnectionWatcher? _btWatcher;
+    private bool _logEvents;
+
+    /// <summary>`--log-events`: what triggered each refresh and what it found, in events.log (to measure delays).</summary>
+    private void LogEvent(string text)
+    {
+        if (!_logEvents) return;
+        try { File.AppendAllText(Path.Combine(DataDir, "events.log"), $"{DateTime.Now:HH:mm:ss.fff} {text}{Environment.NewLine}"); }
+        catch { }
+    }
     private DispatcherTimer? _settleTimer;
     private int _settleRound;
     private bool _pending;
@@ -251,10 +266,15 @@ public partial class App : Application
         return configured.Concat(found).ToArray();
     }
 
-    private void OnDevicesChanged()
+    // After a device event: read almost at once, then again after 2.5 s and 5 s more, because
+    // Bluetooth and the Logitech receiver take a few seconds before they answer (a read takes < 1 s).
+    private static readonly TimeSpan[] SettleSteps =
+        { TimeSpan.FromMilliseconds(300), TimeSpan.FromSeconds(2.5), TimeSpan.FromSeconds(5) };
+
+    private void OnDevicesChanged(string why)
     {
-        // Windows sends a burst of messages per device; wait for it to settle, then read twice
-        // (Bluetooth and the Logitech receiver need a few seconds before they answer).
+        LogEvent("event: " + why);
+        // Windows sends a burst of messages per device: a new one restarts the steps.
         _settleRound = 0;
         if (_settleTimer == null)
         {
@@ -262,13 +282,13 @@ public partial class App : Application
             _settleTimer.Tick += async (_, _) =>
             {
                 _settleRound++;
-                _settleTimer!.Interval = TimeSpan.FromSeconds(4);
-                if (_settleRound >= 2) _settleTimer.Stop();
+                if (_settleRound >= SettleSteps.Length) _settleTimer!.Stop();
+                else _settleTimer!.Interval = SettleSteps[_settleRound];
                 await RefreshAsync();
             };
         }
         _settleTimer.Stop();
-        _settleTimer.Interval = TimeSpan.FromSeconds(1.5);
+        _settleTimer.Interval = SettleSteps[0];
         _settleTimer.Start();
     }
 
@@ -289,6 +309,7 @@ public partial class App : Application
                 var results = await ReadAllAsync();
                 // Devices the owner hid from the tray menu stay off the widget (and get no notices).
                 var shown = results.Where(r => !IsHiddenDevice(r.Name)).ToArray();
+                LogEvent("refresh: " + string.Join(", ", results.Where(r => r.Connected).Select(r => $"{r.Name} [{r.LevelText ?? r.Percent?.ToString() ?? r.Detail}]")));
                 _window.Update(shown);
                 _tray?.Update(results);
                 if (!_previewOnly)
@@ -447,6 +468,7 @@ public partial class App : Application
     {
         _timer?.Stop();
         _deviceWatcher?.Dispose();
+        _btWatcher?.Dispose();
         _tray?.Dispose();
         _window?.Close();
         Shutdown();

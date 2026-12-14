@@ -108,6 +108,7 @@ Next to the exe (or in `%APPDATA%\PeripheralStatus` if that folder is not writab
 - `--dump`: read every device once, write `dump.txt`, and exit (works while the widget is running).
 - `--demo`: add a fake charging row.
 - `--states [g733|k6|fantech|other]`: show every possible state of each device as fake rows, to check the look.
+- `--log-events`: write what triggered each refresh and what it found to `events.log` (to check how fast changes show up).
 - `--menu-preview`: open the tray menu (and its Devices side menu) by itself, for screenshots.
 - `--fake-update v9.9`: show the "Update available" row without asking GitHub, to check its look.
 
